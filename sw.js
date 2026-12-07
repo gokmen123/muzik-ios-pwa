@@ -1,9 +1,9 @@
-const CACHE_NAME = 'muzik-pwa-v21';
+const CACHE_NAME = 'muzik-pwa-v22';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './appearance.css',
-  './appearance.js',
+  './appearance.js?v=0.7.11',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/cover1.jpg',

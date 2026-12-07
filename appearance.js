@@ -9,7 +9,7 @@
     ['red', 'Kırmızı', '#C62828'], ['pink', 'Pembe', '#B51B68'],
     ['rose', 'Gül kurusu', '#92576A'], ['gray', 'Sade gri', '#59616F']
   ];
-  const defaults = { mode: 'system', accent: 'orange', custom: null, black: false };
+  const defaults = { mode: 'light', accent: 'orange', custom: null, black: false };
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   const root = document.documentElement;
   const hexPattern = /^[0-9a-f]{6}$/i;
@@ -133,7 +133,7 @@
     dialog.addEventListener('close', () => editCustom(false));
     for (const button of modeButtons) button.addEventListener('click', () => change({ mode: button.dataset.appearanceMode }));
     amoled.addEventListener('change', () => change({ black: amoled.checked }));
-    id('appearanceReset').addEventListener('click', () => { change({ ...defaults, accent: 'system' }); editCustom(false); });
+    id('appearanceReset').addEventListener('click', () => { change({ ...defaults, mode: 'system', accent: 'system' }); editCustom(false); });
     customToggle.addEventListener('click', () => editCustom(editor.hidden));
     id('appearanceCancel').addEventListener('click', () => { editCustom(false); customToggle.focus(); });
     hex.addEventListener('input', () => {

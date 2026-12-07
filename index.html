@@ -984,7 +984,7 @@
     }
   </style>
   <link rel="stylesheet" href="appearance.css">
-  <script src="appearance.js"></script>
+  <script src="appearance.js?v=0.7.11"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1037,7 +1037,7 @@
       <div class="header-brand">
         <span class="app-name">Müzik</span>
         <div class="badge-wrap">
-          <span class="ver-badge" onclick="openDebugPanel()" style="cursor:pointer" title="Hata ayıklama">v0.7.10 iOS</span>
+          <span class="ver-badge" onclick="openDebugPanel()" style="cursor:pointer" title="Hata ayıklama">v0.7.11 iOS</span>
           <span class="device-badge">iPhone 13 Edition</span>
         </div>
       </div>
@@ -1059,7 +1059,7 @@
     <div class="tab-content active" id="tabHome">
       <div class="title-row">
         <span class="title-text">Günün Önerileri</span>
-        <span class="title-sub">0.7.10 Live</span>
+        <span class="title-sub">0.7.11 Live</span>
       </div>
       <div class="track-list" id="homeFeedList"></div>
 
@@ -1421,7 +1421,7 @@
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.10';
+    const APP_VERSION = '0.7.11';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -3060,15 +3060,15 @@
       });
     }
   </script>
-  <div id="dbgPanel" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.92);color:#eee;flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;font-size:12px">
+  <div id="dbgPanel" style="display:none;position:fixed;inset:0;z-index:99999;background:var(--bg);color:var(--text-main);flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;font-size:12px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
       <b style="font-size:16px;flex:1">Hata ayıklama</b>
       <button type="button" onclick="copyDebugLog()" style="padding:8px 12px;border-radius:8px;border:0;background:#3b82f6;color:#fff">Kopyala</button>
       <button type="button" onclick="clearDebugLog()" style="padding:8px 12px;border-radius:8px;border:0;background:#444;color:#fff">Temizle</button>
       <button type="button" onclick="closeDebugPanel()" style="padding:8px 12px;border-radius:8px;border:0;background:#ef4444;color:#fff">Kapat</button>
     </div>
-    <div id="dbgSummary" style="background:#1f2937;border-radius:8px;padding:8px;margin-bottom:8px;line-height:1.5"></div>
-    <pre id="dbgLogBox" style="flex:1;overflow:auto;margin:0;background:#111;border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all;font-size:10.5px;-webkit-user-select:text;user-select:text"></pre>
+    <div id="dbgSummary" style="background:var(--surface-elevated);border-radius:8px;padding:8px;margin-bottom:8px;line-height:1.5"></div>
+    <pre id="dbgLogBox" style="flex:1;overflow:auto;margin:0;background:var(--surface);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all;font-size:10.5px;-webkit-user-select:text;user-select:text"></pre>
   </div>
 </body>
 </html>
