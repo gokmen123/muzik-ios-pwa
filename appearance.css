@@ -1,0 +1,112 @@
+:root {
+  color-scheme: light;
+  --bg: #f8f6f2;
+  --surface: #fffefc;
+  --surface-elevated: #f3f0ea;
+  --surface-muted: #ece8df;
+  --card-bg: var(--surface);
+  --card-border: #e6e0d6;
+  --text-main: #24231f;
+  --text-sub: #635f57;
+  --success: #11694b;
+  --success-text: #11694b;
+  --success-wash: #e4f2ea;
+  --accent-red: #a72137;
+  --on-accent: #fff;
+  --accent-grad: var(--accent);
+  --accent-wash: rgba(189, 92, 53, .10);
+  --shade: rgba(37, 34, 26, .23);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141413;
+  --surface: #1d1d1b;
+  --surface-elevated: #252522;
+  --surface-muted: #30302c;
+  --card-border: #34342f;
+  --text-main: #f4f1ea;
+  --text-sub: #c4c0b8;
+  --success: #7be2b7;
+  --success-text: #a7f3d0;
+  --success-wash: #193229;
+  --accent-red: #f98991;
+  --shade: rgba(0, 0, 0, .50);
+}
+
+:root[data-amoled="true"] { --bg: #000; --surface: #000; --surface-elevated: #191918; }
+
+.app-name { color: var(--text-main); background: none; -webkit-text-fill-color: currentColor; }
+.ambient-glow { opacity: .24; }
+.ver-badge, .btn-search-go, .btn-circle-play, .modal-pill.active, .btn-modal-action { color: var(--on-accent); }
+.track-primary-title, .mini-player-title, .player-main-title, .ios-modal-input { color: var(--text-main); }
+.track-cover-img, .mini-progress-track, .sheet-handle-bar, .scrubber-bg, .modal-tab-pills, .ios-modal-input, .btn-quick-sync, .btn-account:active { background: var(--surface-muted); }
+.track-item:active, .track-item.active, .btn-quick-sync:hover { background: var(--accent-wash); }
+.mini-player-bar, .ios-tab-bar, .toast-pill { background: var(--surface); border-color: var(--card-border); }
+.ios-modal { background: var(--shade); }
+.player-artwork-container { border-color: var(--card-border); width: min(290px, 100%); height: auto; aspect-ratio: 1; }
+.offline-note { background: var(--success-wash); border: 1px solid var(--card-border); border-radius: 16px; padding: 13px 16px; font-size: 12px; margin-bottom: 16px; color: var(--success-text); }
+.btn-account.connected { background: var(--success-wash); color: var(--success-text); }
+
+.appearance-open { min-height: 44px; }
+.appearance-open svg { flex: 0 0 auto; }
+.appearance-dialog {
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text-main);
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: 24px;
+  box-shadow: 0 20px 65px var(--shade);
+}
+.appearance-dialog::backdrop { background: var(--shade); }
+.appearance-dialog-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; background: var(--surface); border-bottom: 1px solid var(--card-border); }
+.appearance-dialog h2 { font-size: 21px; }
+.appearance-body { display: grid; gap: 16px; padding: 16px 18px 22px; }
+.appearance-dialog fieldset { min-width: 0; border: 0; }
+.appearance-dialog legend, .appearance-dialog h3 { font-size: 15px; font-weight: 750; margin-bottom: 7px; }
+.appearance-modes, .appearance-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.appearance-choice, .appearance-button {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 13px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-elevated);
+  color: var(--text-main);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+}
+.appearance-choice { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
+.appearance-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); }
+.appearance-swatch { width: 13px; height: 13px; flex: 0 0 13px; border-radius: 50%; border: 1px solid var(--card-border); }
+.appearance-description { color: var(--text-sub); font-size: 12px; line-height: 1.35; }
+.appearance-preview { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; border-radius: 15px; background: var(--accent-wash); border: 1px solid var(--card-border-active); }
+.appearance-preview h3 { margin: 0; }
+.appearance-preview progress { width: 100%; height: 9px; accent-color: var(--accent); }
+.appearance-preview-badge, .appearance-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.appearance-preview-badge { padding: 7px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; grid-column: 2; grid-row: 1 / 3; }
+.appearance-custom-editor { display: grid; gap: 8px; }
+.appearance-custom-editor[hidden] { display: none; }
+.appearance-custom-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.appearance-custom-fields label { display: grid; gap: 5px; color: var(--text-sub); font-size: 12px; }
+.appearance-custom-fields input { min-width: 0; min-height: 44px; width: 100%; border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 8px; color: var(--text-main); background: var(--surface-elevated); font-size: 16px; }
+.appearance-custom-fields input[type="color"] { width: 54px; }
+.appearance-custom-actions { display: flex; justify-content: flex-end; gap: 7px; }
+.appearance-button:disabled { opacity: .5; cursor: default; }
+.appearance-amoled { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px; border: 1px solid var(--card-border); border-radius: 14px; min-height: 50px; }
+.appearance-amoled strong { display: block; font-size: 14px; }
+.appearance-amoled input { width: 20px; height: 20px; accent-color: var(--accent); }
+.appearance-dialog :focus-visible, .appearance-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 355px) {
+  .header-actions { gap: 5px; }
+  .header-actions .btn-account { padding-inline: 9px; }
+  .device-badge { display: none; }
+}

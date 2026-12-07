@@ -1,7 +1,9 @@
-const CACHE_NAME = 'muzik-pwa-v20';
+const CACHE_NAME = 'muzik-pwa-v21';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
+  './appearance.css',
+  './appearance.js',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/cover1.jpg',
@@ -27,7 +29,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith('muzik-pwa-') && key !== CACHE_NAME) {
             return caches.delete(key);
           }
         })

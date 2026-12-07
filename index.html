@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Müzik">
-  <meta name="theme-color" content="#050508">
+  <meta name="theme-color" content="#f8f6f2">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
 
@@ -983,9 +983,53 @@
       transform: translateY(0);
     }
   </style>
+  <link rel="stylesheet" href="appearance.css">
+  <script src="appearance.js"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
+
+  <dialog id="appearanceDialog" class="appearance-dialog" aria-labelledby="appearanceTitle">
+    <div class="appearance-dialog-head">
+      <h2 id="appearanceTitle">Tema</h2>
+      <button type="button" class="appearance-button" id="appearanceClose" autofocus>Kapat</button>
+    </div>
+    <div class="appearance-body">
+      <fieldset>
+        <legend>Görünüm</legend>
+        <div class="appearance-modes">
+          <button type="button" class="appearance-choice" data-appearance-mode="system">Sistem</button>
+          <button type="button" class="appearance-choice" data-appearance-mode="light">Açık</button>
+          <button type="button" class="appearance-choice" data-appearance-mode="dark">Koyu</button>
+        </div>
+      </fieldset>
+      <div class="appearance-preview" aria-label="Canlı önizleme">
+        <h3>Canlı önizleme</h3>
+        <progress value="64" max="100" aria-label="Örnek oynatma ilerlemesi"></progress>
+        <span class="appearance-preview-badge">Oynat</span>
+      </div>
+      <fieldset>
+        <legend>Vurgu rengi</legend>
+        <div id="appearancePresets" class="appearance-presets"></div>
+      </fieldset>
+      <button type="button" class="appearance-button" id="appearanceCustomToggle" aria-expanded="false" aria-controls="appearanceCustomEditor">Kendi rengini seç</button>
+      <form id="appearanceCustomEditor" class="appearance-custom-editor" hidden>
+        <div class="appearance-custom-fields">
+          <label>HEX renk kodu <input id="appearanceHex" type="text" spellcheck="false" autocapitalize="characters" autocomplete="off" placeholder="BD5C35" maxlength="7"></label>
+          <label>Renk seçici <input id="appearancePicker" type="color" value="#bd5c35"></label>
+        </div>
+        <div class="appearance-custom-actions">
+          <button type="button" class="appearance-button" id="appearanceCancel">Vazgeç</button>
+          <button type="submit" class="appearance-button appearance-primary" id="appearanceApply">Uygula</button>
+        </div>
+      </form>
+      <label class="appearance-amoled">
+        <span><strong>Tam siyah</strong><span class="appearance-description">Koyu temada AMOLED arka plan</span></span>
+        <input type="checkbox" id="appearanceBlack">
+      </label>
+      <button type="button" class="appearance-button" id="appearanceReset">Sistem ayarlarına dön</button>
+    </div>
+  </dialog>
 
   <div class="container">
     <!-- Top Header -->
@@ -993,11 +1037,15 @@
       <div class="header-brand">
         <span class="app-name">Müzik</span>
         <div class="badge-wrap">
-          <span class="ver-badge" onclick="openDebugPanel()" style="cursor:pointer" title="Hata ayıklama">v0.7.9 iOS</span>
+          <span class="ver-badge" onclick="openDebugPanel()" style="cursor:pointer" title="Hata ayıklama">v0.7.10 iOS</span>
           <span class="device-badge">iPhone 13 Edition</span>
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" class="btn-account appearance-open" id="appearanceOpen" aria-haspopup="dialog" aria-controls="appearanceDialog">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.3 0 2.1-.8 1.7-1.9-.4-1.3.4-2.1 1.6-2.1h2.4c2.1 0 3.3-2 3.3-4.5A9 9 0 0 0 12 3Z"/><path stroke-linecap="round" d="M7.5 10h.01M11 6.8h.01M15.4 7.8h.01M17.4 11.5h.01"/></svg>
+          Tema
+        </button>
         <button class="btn-account" id="headerYtBtn" onclick="openYouTubeAccountModal()">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style="color: #ef4444;">
             <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
@@ -1011,7 +1059,7 @@
     <div class="tab-content active" id="tabHome">
       <div class="title-row">
         <span class="title-text">Günün Önerileri</span>
-        <span class="title-sub">0.7.9 Live</span>
+        <span class="title-sub">0.7.10 Live</span>
       </div>
       <div class="track-list" id="homeFeedList"></div>
 
@@ -1080,7 +1128,7 @@
 
       <div class="title-row">
         <span class="title-text" id="currentViewPlaylistTitle">Favoriler</span>
-        <button id="dlAllBtn" onclick="downloadAllCurrent()" style="display:none;background:var(--accent,#8b5cf6);color:#fff;border:0;border-radius:14px;padding:6px 12px;font-size:12px;font-weight:600;">⬇ Hepsini indir</button>
+        <button id="dlAllBtn" onclick="downloadAllCurrent()" style="display:none;background:var(--accent);color:var(--on-accent);border:0;border-radius:14px;padding:6px 12px;font-size:12px;font-weight:600;">⬇ Hepsini indir</button>
       </div>
       <div id="dlAllStatus" style="display:none;font-size:12px;color:var(--text-sub);padding:0 4px 8px;"></div>
       <div class="track-list" id="libraryTracksList"></div>
@@ -1092,7 +1140,7 @@
         <span class="title-text">Çevrimdışı İndirilenler</span>
         <span class="title-sub" id="storageUsageIndicator">0 MB</span>
       </div>
-      <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 16px; padding: 13px 16px; font-size: 12px; margin-bottom: 16px; color: #a7f3d0; line-height: 1.5;">
+      <div class="offline-note" style="line-height:1.5;">
         ✈️ <strong>Uçak Modunda Dinleme:</strong> Bu şarkılar iPhone 13 dahili hafızasındadır (IndexedDB). Wi-Fi ve hücresel veri kapalıyken bile kesintisiz çalar.
       </div>
       <div class="track-list" id="offlineDownloadsList"></div>
@@ -1322,21 +1370,21 @@
         <div class="curated-quick-import">
           <div class="btn-quick-sync" onclick="quickImportCurated('yt_turkey_top')">
             <div>
-              <div style="color: #fff;">🔥 YouTube Music Türkiye Top 50</div>
+              <div style="color: var(--text-main);">🔥 YouTube Music Türkiye Top 50</div>
               <div style="font-size: 11px; color: var(--text-sub);">Popüler Listeler</div>
             </div>
             <span>+ Ekle</span>
           </div>
           <div class="btn-quick-sync" onclick="openFavYtPlaylist()">
             <div>
-              <div style="color: #fff;" id="favYtPresetTitle">⭐ Favori Listem</div>
+              <div style="color: var(--text-main);" id="favYtPresetTitle">⭐ Favori Listem</div>
               <div style="font-size: 11px; color: var(--text-sub);">YouTube Music</div>
             </div>
             <span>+ Ekle</span>
           </div>
           <div class="btn-quick-sync" onclick="quickImportCurated('yt_akustik')">
             <div>
-              <div style="color: #fff;">☕ Akustik Türkçe Slow</div>
+              <div style="color: var(--text-main);">☕ Akustik Türkçe Slow</div>
               <div style="font-size: 11px; color: var(--text-sub);">En Çok Beğenilenler</div>
             </div>
             <span>+ Ekle</span>
@@ -1373,7 +1421,7 @@
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.9';
+    const APP_VERSION = '0.7.10';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
