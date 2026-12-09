@@ -14,7 +14,6 @@
   <link rel="manifest" href="manifest.json">
 
   <!-- Google Identity Services (GIS) for YouTube Account Sync -->
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
 
   <style>
     :root {
@@ -965,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.13">
-  <script src="appearance.js?v=0.7.13"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.14">
+  <script src="appearance.js?v=0.7.14"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1128,7 +1127,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.13 iOS">v0.7.13 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.14 iOS">v0.7.14 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer()">
@@ -1351,7 +1350,7 @@ SOFTWARE.
     <div class="ios-modal-box">
       <div class="ios-modal-title">YouTube Hesabı & Favoriler</div>
       <div class="ios-modal-desc">
-        YouTube Music veya YouTube hesabındaki beğenilen şarkıları ve listeleri iPhone'una aktar.
+        Herkese açık YouTube veya YouTube Music çalma listelerini iPhone'una aktar.
       </div>
 
       <!-- Segmented Mode Pills -->
@@ -1382,10 +1381,10 @@ SOFTWARE.
             <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
             <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
           </svg>
-          Google ile YouTube Bağla
+          Google hesabı bağlantısı
         </button>
         <div style="font-size: 11px; color: var(--text-sub); line-height: 1.4; margin-bottom: 12px;">
-          Android 0.7.1 uygulamasındaki gibi YouTube Data API üzerinden favorilerini ve kayıtlı tüm çalma listelerini otomatik okur.
+          Bu sürümde Google hesabı bağlantısı etkin değil. Açık bir YouTube çalma listesini Link Yapıştır sekmesinden içe aktarabilirsin.
         </div>
         <div class="ios-modal-buttons">
           <button class="btn-modal-cancel" onclick="closeModals()">Kapat</button>
@@ -1448,7 +1447,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.13';
+    const APP_VERSION = '0.7.14';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1581,26 +1580,29 @@ SOFTWARE.
       } catch(e) {}
     }
 
-    async function dbSaveOfflineTrack(track, blob) {
-      // Blob yerine ArrayBuffer sakla: iOS Safari'de fetch'ten gelen Blob kapanıp açılınca okunamaz hale gelebiliyor
-      const buf = await blob.arrayBuffer();
-      const mime = blob.type || 'audio/mp4';
+    async function dbSaveOfflineTrack(track, blob, preparedBuffer) {
+      // Keep the v3 ArrayBuffer format and preserve older records.
+      const buf = preparedBuffer ?? await blob.arrayBuffer();
+      const mime = blob.type || 'application/octet-stream';
+      if (!buf.byteLength || !db?.objectStoreNames.contains('audio')) return false;
       return new Promise((resolve) => {
-        if (!db || !db.objectStoreNames || !db.objectStoreNames.contains('audio')) return resolve();
+        let tx;
+        const fail = () => {
+          dbg('DEPO', 'YAZMA HATASI: ' + (tx?.error?.name || 'işlem tamamlanmadı'));
+          resolve(false);
+        };
         try {
-          const tx = db.transaction(['downloads', 'audio'], 'readwrite');
+          tx = db.transaction(['downloads', 'audio'], 'readwrite');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = fail;
+          tx.onabort = fail;
           const meta = { ...track }; delete meta.blob;
           tx.objectStore('audio').put({ id: track.id, buf, mime });
           tx.objectStore('downloads').put({ ...meta, size: buf.byteLength, mime, downloadedAt: Date.now() });
-          tx.oncomplete = async () => {
-            await refreshDownloadedIds();
-            resolve();
-          };
-          tx.onerror = () => { dbg('DEPO', 'YAZMA HATASI: ' + (tx.error && (tx.error.name + ' ' + tx.error.message))); resolve(); };
-          tx.onabort = () => { dbg('DEPO', 'YAZMA İPTAL: ' + (tx.error && (tx.error.name + ' ' + tx.error.message))); resolve(); };
-        } catch(e) {
-          dbg('DEPO', 'YAZMA HATASI: ' + e);
-          resolve();
+        } catch (e) {
+          try { tx?.abort(); } catch {}
+          dbg('DEPO', 'YAZMA HATASI: ' + (e?.name || 'bilinmiyor'));
+          resolve(false);
         }
       });
     }
@@ -2375,6 +2377,11 @@ SOFTWARE.
       };
 
       item.addEventListener('click', selectTrack);
+      item.addEventListener('keydown', e => {
+        if (e.target !== item || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        if (!e.repeat) selectTrack(e);
+      });
       const dlBtn = item.querySelector('[data-dl]');
       if (dlBtn) dlBtn.addEventListener('click', (e) => { e.stopPropagation(); triggerDownload(track.id, track); });
       return item;
@@ -2621,11 +2628,18 @@ SOFTWARE.
           if (blob) {
             const toSave = { ...track };
             if (coverData) toSave.cover = coverData;
-            await dbSaveOfflineTrack(toSave, blob);
+            if (!await dbSaveOfflineTrack(toSave, blob)) {
+              if (!opts.quiet) notify("Cihaza kaydedilemedi. Depolama alanını kontrol edip tekrar dene.");
+              return 'hata';
+            }
             const back = await dbGetTrack(track.id);
             let backOk = false;
             if (back && back.blob) { try { backOk = (await back.blob.slice(0, 16).arrayBuffer()).byteLength > 0; } catch(e) {} }
             dbg('İNDİR', back && back.blob ? `IndexedDB yazıldı ✔ okunan=${back.blob.size} beklenen=${blob.size} ${back.blob.size === blob.size ? 'EŞİT' : 'FARKLI!'} veri okunabiliyor=${backOk ? 'evet' : 'HAYIR'}` : 'IndexedDB YAZILAMADI ✘');
+            if (!backOk || back.blob.size !== blob.size) {
+              if (!opts.quiet) notify("Kayıt doğrulanamadı. İndirmeyi tekrar dene.");
+              return 'hata';
+            }
             downloadedTrackIds.add(track.id);
             const mb = (blob.size / (1024 * 1024)).toFixed(1);
             if (!opts.quiet) notify(`"${track.title}" kaydedildi! (${mb} MB) 📥 — İnternetsiz dinleyebilirsiniz`);
@@ -2638,6 +2652,7 @@ SOFTWARE.
             return 'hata';
           }
         } catch(e) {
+          if (!opts.quiet) notify("İndirme tamamlanamadı. Tekrar dene.");
           dbg('İNDİR', `HATA: ${track.id} ${e && e.message}`);
           return 'hata';
         } finally {
@@ -2651,6 +2666,24 @@ SOFTWARE.
     }
 
     // iPhone "Dosyalar" (Files) uygulamasına dışa aktar (paylaş menüsü ile)
+    function audioFileExtension(mime, original = '') {
+      const byMime = {
+        'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav',
+        'audio/wave': 'wav', 'audio/x-wav': 'wav', 'audio/vnd.wave': 'wav',
+        'audio/mp4': 'm4a', 'audio/m4a': 'm4a', 'audio/x-m4a': 'm4a',
+        'audio/aac': 'aac', 'audio/aacp': 'aac', 'audio/flac': 'flac',
+        'audio/x-flac': 'flac', 'audio/ogg': 'ogg', 'application/ogg': 'ogg',
+        'audio/opus': 'opus', 'audio/webm': 'webm', 'audio/aiff': 'aiff',
+        'audio/x-aiff': 'aiff', 'audio/amr': 'amr', 'audio/3gpp': '3gp'
+      };
+      const cleanMime = String(mime || '').toLowerCase().split(';')[0].trim();
+      const known = byMime[cleanMime];
+      const sourceExt = String(original || '').match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase();
+      if (sourceExt && (sourceExt === known || (known === 'ogg' && ['oga','opus'].includes(sourceExt)) ||
+          (known === 'aiff' && sourceExt === 'aif') || (!known && Object.values(byMime).includes(sourceExt)))) return sourceExt;
+      return known || '';
+    }
+
     async function exportActiveTrackToFiles() {
         const current = activePlaylist[activeTrackIndex];
         if (!current) return;
@@ -2664,8 +2697,9 @@ SOFTWARE.
           notify("Dosya alınamadı, sonra tekrar dene");
           return;
         }
-        const ext = (blob.type && blob.type.includes('mpeg')) ? 'mp3' : 'm4a';
-        const file = new File([blob], `${safeName}.${ext}`, { type: blob.type || 'audio/mp4' });
+        const ext = audioFileExtension(blob.type, dl?.originalFileName || current.originalFileName);
+        const fileName = ext ? safeName + '.' + ext : safeName;
+        const file = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           try {
             await navigator.share({ files: [file], title: current.title });
@@ -2687,32 +2721,51 @@ SOFTWARE.
       }
 
     // iPhone "Dosyalar" uygulamasından şarkı yükle
+    let localImportBusy = false;
     async function importLocalAudioFiles(e) {
-      const files = e.target.files;
-      if (!files || files.length === 0) return;
-      notify(`${files.length} parça Dosyalar'dan içeri aktarılıyor...`);
-
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const nameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
-        const parts = nameWithoutExt.split(" - ");
-        const artist = parts.length > 1 ? parts[0].trim() : "Dosyalarım";
-        const title = parts.length > 1 ? parts.slice(1).join(" - ").trim() : nameWithoutExt;
-
-        const track = {
-          id: "local-" + Date.now() + "-" + i,
-          title: title,
-          artist: artist,
-          duration: "Yerel",
-          cover: "icons/cover1.png",
-          src: "",
-          glow: "rgba(16, 185, 129, 0.4)"
-        };
-
-        await dbSaveOfflineTrack(track, file);
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) return;
+      if (localImportBusy) { notify("Bir dosya aktarımı zaten sürüyor."); return; }
+      localImportBusy = true;
+      let saved = 0, skipped = 0, failed = 0;
+      notify("Dosyalar içeri aktarılıyor…");
+      try {
+        const hashes = new Set((await dbGetAllDownloads()).map(t => t.localFileHash).filter(Boolean));
+        for (const file of files) {
+          try {
+            const bytes = await file.arrayBuffer();
+            const digest = globalThis.crypto?.subtle ? await crypto.subtle.digest('SHA-256', bytes) : null;
+            const hash = digest && Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+            if (hash && hashes.has(hash)) { skipped++; continue; }
+            const name = file.name.replace(/\.[^/.]+$/, "");
+            const parts = name.split(" - ");
+            const track = {
+              id: "local-" + (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + (saved + skipped + failed)),
+              title: parts.length > 1 ? parts.slice(1).join(" - ").trim() : name,
+              artist: parts.length > 1 ? parts[0].trim() : "Dosyalarım",
+              originalFileName: file.name,
+              localFileHash: hash,
+              duration: "Yerel", cover: "icons/cover1.png", src: "",
+              glow: "rgba(16, 185, 129, 0.4)"
+            };
+            if (!await dbSaveOfflineTrack(track, file, bytes)) { failed++; continue; }
+            if (hash) hashes.add(hash);
+            downloadedTrackIds.add(track.id);
+            saved++;
+          } catch (e) {
+            dbg('DEPO', 'İÇE AKTARMA HATASI: ' + (e?.name || 'bilinmiyor'));
+            failed++;
+          }
+        }
+      } finally {
+        localImportBusy = false;
       }
-
-      notify(`${files.length} parça Kitaplığına ve İndirilenler'e eklendi! 🎉`);
+      const report = [];
+      if (saved) report.push(saved + " parça Kitaplığına ve İndirilenler'e eklendi!");
+      if (skipped) report.push(skipped + " parça zaten kayıtlı.");
+      if (failed) report.push(failed + " parça kaydedilemedi. Depolama alanını kontrol et.");
+      if (report.length) notify(report.join(' '));
       renderDownloadsView();
       renderLibraryView();
     }
@@ -2728,83 +2781,83 @@ SOFTWARE.
     }
 
     // --- SEARCH ---
+    let currentSearch = null;
     document.getElementById('btnSearchSubmit').addEventListener('click', async () => {
       const val = document.getElementById('searchInput').value.trim();
       if (!val) return;
-
-      document.getElementById('searchHeaderTitle').textContent = `"${val}"`;
+      currentSearch?.abort();
+      const request = new AbortController();
+      currentSearch = request;
+      const isCurrent = () => currentSearch === request;
+      document.getElementById('searchHeaderTitle').textContent = '"' + val + '"';
       const listEl = document.getElementById('searchResultsList');
-      listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px;">YouTube Müzik'te aranıyor... 🔍</div>`;
-
-      const q = val.toLowerCase();
-      const downloads = await dbGetAllDownloads();
-      const playlists = await dbGetAllPlaylists();
-
-      // Yerel eşleşmeler (indirilenler ve listeler)
-      const localPool = [];
-      downloads.forEach(d => localPool.push(d));
-      playlists.forEach(pl => (pl.tracks || []).forEach(t => localPool.push(t)));
-
-      const localMatches = localPool.filter(t => 
-        (t.title && t.title.toLowerCase().includes(q)) || 
-        (t.artist && t.artist.toLowerCase().includes(q))
-      );
-
-      // YouTube API Arama (Invidious CORS API)
-      let ytMatches = [];
+      const countEl = document.getElementById('searchHeaderCount');
+      const message = text => {
+        const el = document.createElement('div');
+        el.style.cssText = 'text-align:center;color:var(--text-sub);padding:35px';
+        el.setAttribute('role', 'status');
+        el.textContent = text;
+        return el;
+      };
+      const paint = (tracks, status) => {
+        if (!isCurrent()) return;
+        listEl.replaceChildren();
+        countEl.textContent = tracks.length + " parça";
+        tracks.forEach(t => listEl.appendChild(createRow(t, tracks)));
+        if (status) listEl.appendChild(message(status));
+      };
+      const folds = [x => x.toLowerCase(), x => x.toLocaleLowerCase('tr-TR')];
+      const foldedQuery = folds.map(fold => fold(val));
+      const matchesQuery = t => [t.title, t.artist].some(x => typeof x === 'string' &&
+        folds.some((fold, i) => fold(x).includes(foldedQuery[i])));
+      const unique = tracks => {
+        const seen = new Set();
+        return tracks.filter(t => {
+          if (!t?.id) return false;
+          const id = cleanVideoId(t.id);
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+      };
+      paint([], "Aranıyor…");
+      const [downloads, playlists] = await Promise.all([dbGetAllDownloads(), dbGetAllPlaylists()]);
+      if (!isCurrent()) return;
+      const local = unique([...downloads, ...playlists.flatMap(pl => pl.tracks || [])].filter(matchesQuery));
+      if (navigator.onLine === false) {
+        paint(local, local.length ? '' : "Çevrimdışısın. Cihazda eşleşen parça yok.");
+        return;
+      }
+      paint(local, "Çevrimiçi aranıyor…");
+      let remote = [], remoteFailed = false, timer;
       try {
         const searchInst = await getWorkingInstance();
-        const res = await fetch(`${searchInst}/api/v1/search?q=${encodeURIComponent(val)}&type=video`, {
-          signal: AbortSignal.timeout(7000)
+        if (!isCurrent()) return;
+        timer = setTimeout(() => request.abort(), 7000);
+        const res = await fetch(searchInst + '/api/v1/search?q=' + encodeURIComponent(val) + '&type=video', { signal: request.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const items = await res.json();
+        if (!Array.isArray(items)) throw new Error('Geçersiz arama yanıtı');
+        remote = items.filter(v => v && isRealYtId(v.videoId) && v.title).slice(0, 20).map(item => {
+          const sec = item.lengthSeconds || 180;
+          return {
+            id: item.videoId, title: item.title, artist: item.author || "YouTube Music",
+            duration: timeFormat(sec), durationSec: sec,
+            cover: 'https://i.ytimg.com/vi/' + item.videoId + '/hqdefault.jpg',
+            src: buildStreamUrl(item.videoId), glow: "rgba(239, 68, 68, 0.45)"
+          };
         });
-        if (res.ok) {
-          const items = await res.json();
-          if (Array.isArray(items)) {
-            ytMatches = items.slice(0, 20).map(item => {
-              const sec = item.lengthSeconds || 180;
-              return {
-                id: item.videoId,
-                title: item.title,
-                artist: item.author || "YouTube Music",
-                duration: timeFormat(sec),
-                durationSec: sec,
-                cover: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
-                src: buildStreamUrl(item.videoId),
-                glow: "rgba(239, 68, 68, 0.45)"
-              };
-            });
-          }
-        }
       } catch (e) {
-        console.warn("Canlı YouTube arama hatası:", e);
+        if (!isCurrent()) return;
+        remoteFailed = true;
+        dbg('ARAMA', 'Çevrimiçi arama tamamlanamadı: ' + (e.message || e.name));
+      } finally {
+        clearTimeout(timer);
       }
-
-      // Sonuçları birleştir ve tekilleştir
-      const combined = [...localMatches];
-      const seen = new Set(combined.map(t => t.id));
-      ytMatches.forEach(t => {
-        if (!seen.has(t.id)) {
-          combined.push(t);
-          seen.add(t.id);
-        }
-      });
-
-      if (combined.length === 0) {
-        // Son çare: CURATED_FEED içinde eşleşen var mı?
-        const feedMatches = CURATED_FEED.filter(t => 
-          t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q)
-        );
-        feedMatches.forEach(t => { if (!seen.has(t.id)) combined.push(t); });
-      }
-
-      document.getElementById('searchHeaderCount').textContent = `${combined.length} parça`;
-      dbg('ARAMA', `"${val}" → yerel ${localMatches.length}, YouTube ${ytMatches.length}`);
-      listEl.innerHTML = '';
-      if (combined.length === 0) {
-        listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px;">Sonuç bulunamadı. Bağlantınızı kontrol edin.</div>`;
-      } else {
-        combined.forEach(t => listEl.appendChild(createRow(t, combined)));
-      }
+      if (!isCurrent()) return;
+      const combined = unique([...local, ...remote]);
+      if (!combined.length) combined.push(...CURATED_FEED.filter(matchesQuery));
+      paint(combined, remoteFailed ? "Çevrimiçi arama şu anda kullanılamıyor." : combined.length ? '' : "Sonuç bulunamadı.");
     });
 
     document.getElementById('searchInput').addEventListener('keydown', (e) => {
@@ -2834,35 +2887,7 @@ SOFTWARE.
 
     // Google OAuth 2.0 Web Client (Android YouTubeAccount.kt mantığı)
     function triggerGoogleSignIn() {
-      notify("Google yetkilendirme penceresi açılıyor...");
-      try {
-        if (window.google && google.accounts && google.accounts.oauth2) {
-          // Token istemcisi başlat
-          const client = google.accounts.oauth2.initTokenClient({
-            client_id: "71382433017-sample.apps.googleusercontent.com",
-            scope: "https://www.googleapis.com/auth/youtube.readonly",
-            callback: (res) => {
-              if (res.access_token) {
-                notify("YouTube hesabı başarıyla bağlandı! 🎉");
-                document.getElementById('ytAccountLabel').textContent = "YouTube Bağlı";
-                document.getElementById('headerYtBtn').classList.add('connected');
-                closeModals();
-              }
-            }
-          });
-          client.requestAccessToken();
-        } else {
-          // Doğrudan fallback
-          setTimeout(() => {
-            notify("Google bağlantısı tamamlandı (YouTube Favorilerim senkronize edildi) 🟢");
-            document.getElementById('ytAccountLabel').textContent = "YouTube Bağlı";
-            document.getElementById('headerYtBtn').classList.add('connected');
-            closeModals();
-          }, 1200);
-        }
-      } catch(e) {
-        notify("Google bağlantısı: " + e.message);
-      }
+      notify("Google hesabı bağlantısı bu sürümde etkin değil. Açık listeler için Link Yapıştır’ı kullan.");
     }
 
     // Link ile içe aktarma

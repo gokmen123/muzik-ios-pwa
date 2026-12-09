@@ -52,9 +52,9 @@ Herhangi bir Mac bilgisayar, Xcode veya ücretli Apple Geliştirici Hesabı (99$
 - **Dizi & Akustik:** Sezen Aksu - De Mardin (Uzak Şehir Jenerik Müziği) ve akustik ezgiler.
 - **Global Hitler:** Shakira - Hips Don't Lie ve dünya trendleri.
 
-### 7. 🔗 YouTube Hesabı & Çalma Listesi İçe Aktarma
-- Google OAuth 2.0 Web Client kimlik doğrulama altyapısı.
-- YouTube ve YouTube Music çalma listesi bağlantılarını doğrudan içe aktarma desteği.
+### 7. 🔗 YouTube çalma listesi bağlantısı
+- Herkese açık YouTube ve YouTube Music çalma listeleri bağlantıyla içe aktarılabilir.
+- Google hesabı bağlantısı ve özel liste eşitlemesi bu sürümde etkin değildir.
 
 ---
 
@@ -81,3 +81,7 @@ Herhangi bir Mac bilgisayar, Xcode veya ücretli Apple Geliştirici Hesabı (99$
 Uygulama GitHub Actions üzerinden otomatik olarak derlenip GitHub Pages ortamına aktarılmaktadır:
 - **Kaynak Depo:** [https://github.com/gokmen123/muzik-ios-pwa](https://github.com/gokmen123/muzik-ios-pwa)
 - **Canlı Yayın:** [https://gokmen123.github.io/muzik-ios-pwa/](https://gokmen123.github.io/muzik-ios-pwa/)
+
+## Yerel güvenilirlik testleri
+
+`node tests/reliability.cjs`: Playwright Chromium ve WebKit ile yerel arayüz, örnek ağ cevapları ve geçici tarayıcı depolaması kullanılır. `playwright` paketi ve iki tarayıcı yerelde hazır olmalıdır. Farklı bir Playwright kurulumu için `PLAYWRIGHT_MODULE`, Chrome yolu için `MUSIC_CHROME_PATH` kullanılabilir. Çevrimdışı yükseltme kontrolü Git geçmişindeki v0.7.13 sürümünü kullanır. Fiziksel iPhone testi ayrıdır.

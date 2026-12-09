@@ -1,0 +1,173 @@
+/* Run with npm-installed Playwright, or set PLAYWRIGHT_MODULE to playwright-core. */
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const pw=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const root=path.resolve(process.env.MUSIC_TEST_ROOT||path.join(__dirname,'..'));
+const wav=(tone)=>{const rate=8000,n=rate*12,b=Buffer.alloc(44+n*2);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);for(let i=0;i<n;i++)b.writeInt16LE(Math.round(1800*Math.sin(i/rate*tone*2*Math.PI)),44+i*2);return b;};
+const file=(name,tone)=>({name,mimeType:'audio/wav',buffer:wav(tone)});
+const a=file('Test - Ton A.wav',330),b=file('Test - Ton B.wav',440);
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.wav':'audio/wav'};
+const server=http.createServer((req,res)=>{
+  try{let x=new URL(req.url,'http://localhost').pathname;if(x==='/')x='/index.html';const f=path.resolve(root,'.'+x);if(!f.startsWith(root+path.sep))throw Error('Outside test checkout');
+    const data=legacyFiles?.[path.basename(f)] ?? fs.readFileSync(f);res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);
+  }catch{res.writeHead(404).end();}
+});
+const wait=(p,condition,arg)=>p.waitForFunction(condition,arg,{timeout:7000});
+const tab=(p,id)=>p.locator('.tab-item[data-tab="'+id+'"]').click();
+const submit=async(p,v)=>{await p.locator('#searchInput').fill(v);await p.locator('#btnSearchSubmit').click();};
+const head={'access-control-allow-origin':'*'};
+const result=[];
+async function test(engine,title,fn){const start=performance.now();let error;try{await fn();}catch(e){error=e.message.split('\n')[0];}const r={engine,title,ms:Math.round(performance.now()-start),pass:!error,error};result.push(r);console.log(JSON.stringify(r));}
+async function run(engine,url){
+ const browser=await (engine==='Chrome'?pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined}):pw.webkit.launch({headless:true}));
+ const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,serviceWorkers:'block'});
+ const p=await c.newPage();p.setDefaultTimeout(5500);
+ const id='QA_T00NE_A1';let searchCalls=0;let waitForSlowStart;
+ await c.route('**/*',async r=>{
+   const u=new URL(r.request().url());
+   if(u.origin===url)return r.continue();
+   if(u.pathname.endsWith('/stats'))return r.fulfill({headers:head,json:{ok:true}});
+   if(u.pathname.endsWith('/search')){
+     searchCalls++;const q=u.searchParams.get('q');
+     if(q==='ilk'){waitForSlowStart?.();await new Promise(x=>setTimeout(x,650));}
+     if(q==='Ton A')await new Promise(x=>setTimeout(x,500));
+     return r.fulfill({headers:head,json:[{videoId:id,title:q==='Ton A'?'Farklı çevrimiçi sonuç':q+' sonuç',author:'Test',lengthSeconds:12}]}).catch(()=>{});
+   }
+   if(u.pathname.includes('/playlists/'))return r.fulfill({headers:head,json:{title:'QA Açık Liste',videoCount:1,videos:[{videoId:id,title:'QA Parça',author:'QA',lengthSeconds:12}]}});
+   if(u.pathname.includes('/companion/'))return r.fulfill({headers:head,contentType:'audio/wav',body:a.buffer});
+   return r.fulfill({status:404,headers:head,body:''});
+ });
+ try{
+ await p.addInitScript(()=>{
+   window.qaExport=null;
+   const native=document.createElement.bind(document);
+   document.createElement=(tag,...args)=>{
+      const el=native(tag,...args);
+      if(tag==='a'){
+        const click=el.click.bind(el);
+        el.click=()=>{
+          if(!(el.download&&el.href.startsWith('blob:')))return click();
+          fetch(el.href).then(async r=>{
+            const bytes=new Uint8Array(await r.arrayBuffer());
+            window.qaExport={name:el.download,size:bytes.length,header:String.fromCharCode(...bytes.slice(0,4)),mime:r.headers.get('content-type')};
+          });
+        };
+      }return el;
+   };
+   Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
+ });
+ await p.goto(url,{waitUntil:'domcontentloaded'});
+ await test(engine,'Görünüm ve 11 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===11);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.14/);});
+ await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
+   await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
+   await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
+   await submit(p,'son');await wait(p,()=>document.querySelector('#searchResultsList')?.innerText.includes('son sonuç'));await p.waitForTimeout(750);
+   assert.match(await p.locator('#searchResultsList').innerText(),/son sonuç/);
+ });
+ await test(engine,'Google hesabı bağlanmış gibi gösterilmiyor',async()=>{
+   await p.locator('#headerYtBtn').click();
+   await p.getByRole('button',{name:'Google Girişi',exact:true}).click();
+   await p.locator('.btn-google-sign').click();
+   await wait(p,()=>document.body.innerText.includes('şu anda etkin değil')||document.body.innerText.includes('bu sürümde etkin değil'));
+   assert.notEqual(await p.locator('#ytAccountLabel').innerText(),'YouTube Bağlı');
+   await p.evaluate(()=>closeModals());
+ });
+ await test(engine,'Dosya ve indirme yazma hatasında sahte başarı yok',async()=>{
+   await p.evaluate(()=>{window.qaOriginalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){if(this.name==='downloads')throw new DOMException('test','QuotaExceededError');return window.qaOriginalPut.apply(this,args);};});
+   try{
+      await p.locator('#fileAudioInput').setInputFiles(a);
+      await wait(p,()=>document.body.innerText.includes('parça kaydedilemedi'));
+      await tab(p,'tabDownloads');assert.equal(await p.locator('#offlineDownloadsList .track-item').count(),0);
+      const remote=await p.evaluate(async id=>triggerDownload(id,{id,title:'QA remote',artist:'QA',cover:''},{quiet:true}),id);
+      assert.equal(remote,'hata');
+      const audioCount=await p.evaluate(async()=>{
+         const counts=await new Promise((resolve,reject)=>{const q=db.transaction('audio','readonly').objectStore('audio').count();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+         return counts;
+      });assert.equal(audioCount,0);
+   }finally{await p.evaluate(()=>{IDBObjectStore.prototype.put=window.qaOriginalPut;});}
+ });
+ await test(engine,'Geçerli dosya kaydı ve aynı içeriğin ikinci kez atlanması',async()=>{
+    await p.locator('#fileAudioInput').setInputFiles([a,b]);
+    await wait(p,()=>document.querySelectorAll('#offlineDownloadsList .track-item').length===2);
+    await p.locator('#fileAudioInput').setInputFiles(file('Aynı ses farklı ad.wav',330));
+    await wait(p,()=>document.body.innerText.includes('parça zaten kayıtlı'));assert.equal(await p.locator('#offlineDownloadsList .track-item').count(),2);
+ });
+ await test(engine,'Enter ve Boşluk ile parça seçimi',async()=>{
+   await tab(p,'tabDownloads');
+   await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).press('Enter');
+   await wait(p,()=>document.querySelector('#playerTitle').textContent==='Ton A');
+   await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton B'}).press('Space');
+   await wait(p,()=>document.querySelector('#playerTitle').textContent==='Ton B');
+ });
+ await test(engine,'WAV gerçek uzantıyla, başlık ve bayt sayısı korunarak dışa aktarılıyor',async()=>{
+   await p.locator('#miniTitle').click();
+   await p.locator('button[onclick="exportActiveTrackToFiles()"]').click();
+   await wait(p,()=>window.qaExport);
+   assert.deepEqual(await p.evaluate(()=>qaExport),{name:'Test - Ton B.wav',size:b.buffer.length,header:'RIFF',mime:'audio/wav'});
+   await p.locator('button[aria-label="Oynatıcıyı kapat"]').click();
+ });
+ await test(engine,'Yerel sonuç hemen görünür, uzak sonuç sonra eklenir',async()=>{
+   await tab(p,'tabSearch');await submit(p,'Ton A');
+   await wait(p,()=>document.querySelector('#searchResultsList .track-primary-title')?.textContent==='Ton A');
+   assert.match(await p.locator('#searchResultsList').innerText(),/Çevrimiçi aranıyor/);
+   await wait(p,()=>document.querySelectorAll('#searchResultsList .track-item').length===2);
+ });
+ await test(engine,'Çevrimdışı arama ağ isteği olmadan yerel sonucu buluyor',async()=>{
+   const prev=searchCalls;
+   await c.setOffline(true);
+   try{await submit(p,'Ton A');await wait(p,()=>document.querySelectorAll('#searchResultsList .track-item').length===1);assert.match(await p.locator('#searchResultsList').innerText(),/Ton A/);assert.equal(searchCalls,prev);}finally{await c.setOffline(false);}
+ });
+ await test(engine,'Açık liste bağlantısı ve kontrollü başarılı indirme',async()=>{
+   await p.locator('#headerYtBtn').click();
+   await p.getByRole('button',{name:'Link Yapıştır',exact:true}).click();
+   await p.locator('#ytPlaylistInput').fill('https://www.youtube.com/playlist?list=TEST_ONLY');
+   await p.locator('button[onclick="importFromInput()"]').click();
+   await tab(p,'tabLibrary');
+   await p.locator('.custom-playlist-card').filter({hasText:'QA Açık Liste'}).click();
+   await wait(p,()=>document.querySelector('#libraryTracksList')?.innerText.includes('QA Parça'));
+   await p.locator('#libraryTracksList [data-dl]').click();
+   await wait(p,()=>document.querySelector('#offlineDownloadsList')?.innerText.includes('QA Parça'));
+   assert.equal(await p.evaluate(async id=>(await dbGetTrack(id)).blob.size,id),a.buffer.length);
+ });
+ if(engine==='Chrome')await test(engine,'Chrome: kaydedilen ses oynuyor ve yeniden açınca kayıt korunuyor',async()=>{
+    await tab(p,'tabDownloads');
+    await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
+    await wait(p,()=>{const audio=document.getElementById('coreAudio');return !audio.paused&&audio.src.startsWith('blob:')&&audio.currentTime>0.1;});
+    await p.reload();await tab(p,'tabDownloads');await wait(p,()=>document.querySelectorAll('#offlineDownloadsList .track-item').length===3);
+ });
+ } finally{await c.close();await browser.close();}
+}
+const cp=require('node:child_process');
+let legacyFiles=null;
+async function upgrade(url){
+ const browser=await pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined});
+ const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const p=await c.newPage();p.setDefaultTimeout(6500);
+ await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
+ try{
+  await test('Chrome','v0.7.13 → v0.7.14: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+   const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
+   legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
+   await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
+   await wait(p,()=>!!navigator.serviceWorker.controller);
+   assert.ok((await p.evaluate(()=>caches.keys())).includes('muzik-pwa-v24'));
+   await p.locator('#fileAudioInput').setInputFiles(a);
+   await wait(p,()=>document.querySelectorAll('#offlineDownloadsList .track-item').length===1);
+   await p.evaluate(async()=>{const songs=await dbGetAllDownloads();await dbToggleFav(songs[0]);});
+   legacyFiles=null;
+   await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
+   let ready=false;
+   for(let i=0;i<50&&!ready;i++){
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v25')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v25');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.14 iOS'));});
+     if(!ready)await p.waitForTimeout(150);
+   }
+   assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
+   await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
+   const current=await p.locator('.ver-badge').innerText();
+   assert.match(current,/0\.7\.14/,'Çevrimdışı açılan sürüm: '+current);
+   await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
+   await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
+   await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});
+  });
+ }finally{legacyFiles=null;await c.close();await browser.close();}
+}
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;try{const values=process.env.MUSIC_UPGRADE_ONLY==='1'?[]:await Promise.allSettled([run('Chrome',origin),run('WebKit',origin)]);for(const r of values)if(r.status==='rejected'){console.error(r.reason);process.exitCode=1;}await upgrade(origin);console.log('SUMMARY',result.filter(r=>r.pass).length+'/'+result.length);if(result.some(r=>!r.pass))process.exitCode=1;if(process.env.MUSIC_TEST_RESULT)fs.writeFileSync(process.env.MUSIC_TEST_RESULT,JSON.stringify(result,null,2));}finally{server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

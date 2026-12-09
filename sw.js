@@ -1,9 +1,9 @@
-const CACHE_NAME = 'muzik-pwa-v24';
+const RELEASE = '0.7.14';
+const CACHE_NAME = 'muzik-pwa-v25';
+const SHELL = './index.html';
 const ASSETS_TO_CACHE = [
-  './',
-  './index.html',
-  './appearance.css?v=0.7.13',
-  './appearance.js?v=0.7.13',
+  './appearance.css?v=0.7.14',
+  './appearance.js?v=0.7.14',
   './manifest.json',
   './icons/apple-touch-icon.png',
   './icons/cover1.jpg',
@@ -17,59 +17,53 @@ const ASSETS_TO_CACHE = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const response = await fetch(SHELL, { cache: 'reload' });
+    if (!response.ok || !(await response.clone().text()).includes('v' + RELEASE + ' iOS')) {
+      throw new Error('App shell release does not match service worker');
+    }
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(ASSETS_TO_CACHE.map(url => new Request(url, { cache: 'reload' })));
+    await cache.put(SHELL, response);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key.startsWith('muzik-pwa-') && key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith('muzik-pwa-') && key !== CACHE_NAME).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || request.headers.get('range')) return;
 
-  // Bypass service worker cache for external audio streams, APIs or range requests
-  if (url.origin !== self.location.origin || event.request.headers.get('range')) {
+  const scope = new URL(self.registration.scope);
+  const isShell = request.mode === 'navigate' &&
+    (url.pathname === scope.pathname || url.pathname === new URL(SHELL, scope).pathname);
+  if (isShell) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) return response;
+      } catch {}
+      // Use the HTML installed with this worker, never another release's cache.
+      const offline = await (await caches.open(CACHE_NAME)).match(SHELL);
+      return offline || new Response('Çevrimdışı. Uygulamayı ilk kez internet bağlantısıyla aç.', {
+        status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      });
+    })());
     return;
   }
 
-  // Sayfa (index.html) önce ağdan: yeni sürüm hemen gelsin; ağ yoksa önbellekten
-  const isPage = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
-  if (isPage) {
-    event.respondWith(
-      fetch(event.request).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy));
-        }
-        return res;
-      }).catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html')))
-    );
-    return;
-  }
-
-  // Diğer yerel dosyalar: önce önbellek
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request);
-    })
-  );
+  event.respondWith((async () => {
+    const cached = await (await caches.open(CACHE_NAME)).match(request);
+    return cached || fetch(request);
+  })());
 });
 
 self.addEventListener('message', (event) => {
