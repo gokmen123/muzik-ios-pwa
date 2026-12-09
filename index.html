@@ -993,6 +993,18 @@
     .online-player-fallback a { display:inline-flex; align-items:center; text-decoration:underline; }
     .online-player-fallback a[hidden] { display:none; }
     #officialPlayerFrame:not(:empty) { margin-bottom:12px; }
+    .list-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+      margin:2px 0 12px; padding-inline:2px; }
+    .list-controls[hidden] { display:none; }
+    .list-controls button,.list-controls select { min-height:44px; min-width:0; box-sizing:border-box;
+      border:1px solid var(--card-border,#b8c1ce); border-radius:12px; padding:7px 10px;
+      font:inherit; font-size:13px; font-weight:650; color:var(--text-main,#162238); background:var(--surface,#fff); }
+    .list-controls button { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+    .list-controls button svg { width:17px; height:17px; flex:none; color:var(--accent,#1f55b0); }
+    .list-controls button:active { opacity:.72; }
+    .list-controls label { display:inline-flex; align-items:center; gap:6px; max-width:100%; color:var(--text-sub,#46556b); font-size:12px; }
+    .list-controls select { max-width:100%; cursor:pointer; }
+    .list-controls select:disabled { opacity:.6; cursor:default; }
     .track-item,.track-item img,.track-sheet,.track-sheet :not(input) { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
     .track-item { touch-action:pan-y; }
     :root:is([data-layout="gallery"],[data-layout="flow"]) #homeFeedList .track-actions-box [data-dl] { display:none; }
@@ -1050,8 +1062,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.25">
-  <script src="appearance.js?v=0.7.25"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.26">
+  <script src="appearance.js?v=0.7.26"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1213,6 +1225,19 @@
         <button id="dlAllBtn" onclick="downloadAllCurrent()" style="display:none;background:var(--accent);color:var(--on-accent);border:0;border-radius:14px;padding:6px 12px;font-size:12px;font-weight:600;">⬇ Hepsini indir</button>
       </div>
       <div id="dlAllStatus" style="display:none;font-size:12px;color:var(--text-sub);padding:0 4px 8px;"></div>
+      <div class="list-controls" data-list-controls="library" hidden>
+        <button type="button" class="list-shuffle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c5 0 7 12 12 12h4m-3-3 3 3-3 3M3 18h2c2 0 4-3 5-5m4-4c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></svg>
+          Karışık çal
+        </button>
+        <label><span>Sırala</span><select class="list-order" aria-label="Parçaları sırala">
+          <option value="original">Liste sırası</option>
+          <option value="az">A’dan Z’ye</option>
+          <option value="za">Z’den A’ya</option>
+          <option value="newest">En yeni eklenen</option>
+          <option value="oldest">En eski eklenen</option>
+        </select></label>
+      </div>
       <div class="track-list" id="libraryTracksList"></div>
     </div>
 
@@ -1225,11 +1250,24 @@
       <div class="offline-note" style="line-height:1.5;">
         <strong>Çevrimdışı dinle</strong><br>Bu cihazda saklanan parçaları internet olmadan dinleyebilirsin.
       </div>
+      <div class="list-controls" data-list-controls="downloads" hidden>
+        <button type="button" class="list-shuffle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c5 0 7 12 12 12h4m-3-3 3 3-3 3M3 18h2c2 0 4-3 5-5m4-4c1-2 2-3 4-3h3m-3-3 3 3-3 3"/></svg>
+          Karışık çal
+        </button>
+        <label><span>Sırala</span><select class="list-order" aria-label="Parçaları sırala">
+          <option value="original">Liste sırası</option>
+          <option value="az">A’dan Z’ye</option>
+          <option value="za">Z’den A’ya</option>
+          <option value="newest">En yeni eklenen</option>
+          <option value="oldest">En eski eklenen</option>
+        </select></label>
+      </div>
       <div class="track-list" id="offlineDownloadsList"></div>
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.25 iOS">v0.7.25 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.26 iOS">v0.7.26 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1566,7 +1604,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.25';
+    const APP_VERSION = '0.7.26';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1847,7 +1885,7 @@ SOFTWARE.
               store.delete(track.id);
               resolve(false);
             } else {
-              store.put(track);
+              store.put({...track,listAddedAt:Date.now()});
               resolve(true);
             }
           };
@@ -1877,7 +1915,15 @@ SOFTWARE.
         if (!db || !db.objectStoreNames || !db.objectStoreNames.contains('playlists')) return resolve(false);
         try {
           const tx = db.transaction('playlists', 'readwrite');
-          tx.objectStore('playlists').put({ name, tracks, updatedAt: Date.now() });
+          const store=tx.objectStore('playlists'), request=store.get(name);
+          request.onsuccess=()=>{
+            const old=request.result, now=Date.now();
+            const previous=new Map((old?.tracks||[]).map(t=>[actionTrackKey(t),t.listAddedAt]));
+            store.put({ ...old, name, updatedAt:now, tracks:tracks.map(t=>{
+              const key=actionTrackKey(t);
+              return {...t,listAddedAt:previous.has(key)?previous.get(key):now};
+            }) });
+          };
           tx.oncomplete = () => resolve(true);
           tx.onerror = tx.onabort = () => resolve(false);
         } catch(e) {
@@ -2382,6 +2428,17 @@ SOFTWARE.
     const PLAY_START_LIMIT = 4500;
     let _seekGeneration=0, _resumeGeneration=0, _restoreAudioAt=null;
 
+    let localRangeController=null;
+    function localRangeMediaUrl(id) {
+      const agent=navigator.userAgent;
+      const usesWebKit=/iPad|iPhone|iPod/.test(agent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||
+        (/AppleWebKit/.test(agent)&&/Safari/.test(agent)&&!/Chrome|Chromium|Edg/.test(agent));
+      if(!usesWebKit||!localRangeController||localRangeController!==navigator.serviceWorker?.controller||!id)return null;
+      const url=new URL('./__local_audio__',location.href);
+      url.searchParams.set('id',id);
+      return url.href;
+    }
+
     function playTrackAt(index, queue = null, resumeAt = 0) {
       const track = (queue||activePlaylist)[index];
       if (!track) return;
@@ -2416,11 +2473,19 @@ SOFTWARE.
       updateLockScreenNowPlaying(track);
       _updateTrackUI(track);
 
-      const start=(blob)=>{
+      const start=(blob,storedId)=>{
         if (seq!==_playSeq) return;
         if (blob) {
-          currentObjectBlobUrl=URL.createObjectURL(blob);
-          _doPlay(currentObjectBlobUrl,track,seq,resumeAt,youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl)?position=>playStream(track,seq,position):null);
+          const networkFallback=youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl)?position=>playStream(track,seq,position):null;
+          const playBlob=position=>{
+            if(seq!==_playSeq)return;
+            currentObjectBlobUrl=URL.createObjectURL(blob);
+            _doPlay(currentObjectBlobUrl,track,seq,position,networkFallback);
+          };
+          // Let iOS seek using ordinary HTTP 206 byte ranges served from IndexedDB; no actual network access.
+          const rangeUrl=localRangeMediaUrl(storedId);
+          if(rangeUrl)_doPlay(rangeUrl,track,seq,resumeAt,playBlob);
+          else playBlob(resumeAt);
           return;
         }
         if (isOffline()) { notify('Bu parça çevrimdışı çalınamıyor: yerel dosya bulunamadı.'); return; }
@@ -2433,9 +2498,10 @@ SOFTWARE.
         playStream(track,seq,resumeAt);
       };
       const key=youtubeDownloadId(track.id);
-      if (track.blob) start(track.blob);
-      else if (downloadedTrackIds.has(track.id)||key&&downloadedTrackIds.has(key))
-        dbGetTrack(track.id).then(record=>start(record?.blob));
+      const hasStored=downloadedTrackIds.has(track.id)||key&&downloadedTrackIds.has(key);
+      if (track.blob) start(track.blob,hasStored?track.id:null);
+      else if (hasStored)
+        dbGetTrack(track.id).then(record=>start(record?.blob,record?.id));
       else start(null); // Set the stream and call play in the same tap, before any await.
     }
 
@@ -2596,7 +2662,7 @@ SOFTWARE.
       saveListeningPosition(false);
     });
 
-    const _srcHost = (el) => { try { const u = new URL(el.currentSrc || el.src); return u.protocol === 'blob:' ? 'cihaz (kayıtlı)' : u.host; } catch(e) { return '?'; } };
+    const _srcHost = (el) => { try { const u = new URL(el.currentSrc || el.src); return (u.protocol === 'blob:' || u.pathname.endsWith('/__local_audio__')) ? 'cihaz (kayıtlı)' : u.host; } catch(e) { return '?'; } };
     ['loadstart','canplay','playing','stalled','waiting','ended'].forEach(ev => audio.addEventListener(ev, () => dbg('SES', `${ev} ${_srcHost(audio)} t=${audio.currentTime.toFixed(1)}`)));
     audio.addEventListener('error', () => { const e = audio.error; dbg('SES', `error kod=${e ? e.code : '?'} (${e ? (['','iptal','ağ','çözme','desteklenmiyor'][e.code] || '') : ''}) ${e && e.message ? e.message : ''} ${_srcHost(audio)}`); });
     installSystemControls();
@@ -2656,11 +2722,6 @@ SOFTWARE.
       const before=audio.currentTime;
       const duration=audio.duration;
       if(Number.isFinite(duration)&&duration>0)targetSec=Math.min(targetSec,Math.max(0,duration-.5));
-      // Safari can expose a shorter seekable range for a stored file than metadata suggests.
-      if(source.startsWith('blob:')&&audio.seekable.length){
-        const start=audio.seekable.start(0),end=audio.seekable.end(audio.seekable.length-1);
-        if(end>start)targetSec=Math.max(start,Math.min(targetSec,Math.max(start,end-.35)));
-      }
       try{audio.currentTime=targetSec;}catch{return;}
       syncPosition();
       if(!wantsPlayback)return;
@@ -2896,7 +2957,7 @@ SOFTWARE.
             }else{
               if(tracks.some(t=>actionTrackKey(t)===key)){result='exists';return;}
               const {blob,buf,...record}=track;
-              store.put({...old,name,tracks:[...tracks,{...record,id:key}],updatedAt:Date.now()});
+              store.put({...old,name,tracks:[...tracks,{...record,id:key,listAddedAt:Date.now()}],updatedAt:Date.now()});
             }
             result='ok';
           };
@@ -3342,12 +3403,77 @@ SOFTWARE.
       finally{button.disabled=false;}
     });
 
+    const listCollator = new Intl.Collator('tr',{sensitivity:'base',numeric:true});
+    const listOrderPreferences = new Map();
+    const listViewState = new Map();
+    let libraryListRevision=0;
+    let downloadListRevision=0;
+    function sortedList(rows, order, dateField) {
+      if(order==='original')return rows.slice();
+      return rows.slice().sort((a,b)=>{
+        if(order==='az'||order==='za'){
+          const compare=listCollator.compare(a.title||'',b.title||'')||listCollator.compare(a.artist||'',b.artist||'');
+          return order==='az'?compare:-compare;
+        }
+        const ad=Number(a[dateField])||0, bd=Number(b[dateField])||0;
+        // Historical records don't contain these dates; don't guess, keep them at the end.
+        if(!ad||!bd)return Number(!ad)-Number(!bd);
+        return order==='newest'?bd-ad:ad-bd;
+      });
+    }
+    function renderListControls(scope, listEl, rows, key, dateField, makeRow) {
+      const toolbar=document.querySelector(`[data-list-controls="${scope}"]`);
+      toolbar.hidden=rows.length===0;
+      if(!rows.length){listViewState.delete(scope);return;}
+      const selector=toolbar.querySelector('.list-order');
+      selector.value=listOrderPreferences.get(key)||'original';
+      selector.disabled=rows.length<2;
+      selector.options[3].textContent=dateField==='downloadedAt'?'En yeni indirilen':'En yeni eklenen';
+      selector.options[4].textContent=dateField==='downloadedAt'?'En eski indirilen':'En eski eklenen';
+      const prior=listViewState.get(scope);
+      const ordered=sortedList(rows,selector.value,dateField);
+      listViewState.set(scope,{listEl,rows,key,dateField,makeRow,ordered});
+      const currentId=activePlaylist[activeTrackIndex]?.id;
+      if(prior?.key===key&&activePlaylist===prior.ordered){
+        const index=ordered.findIndex(t=>t.id===currentId);
+        if(index>=0){activePlaylist=ordered;activeTrackIndex=index;void renderPlayerUpNext();}
+      }
+      listEl.replaceChildren(...ordered.map(t=>makeRow(t,ordered)));
+    }
+    function resetLibraryListControls() {
+      ++libraryListRevision;
+      listViewState.delete('library');
+      document.querySelector('[data-list-controls="library"]').hidden=true;
+      return libraryListRevision;
+    }
+    for(const toolbar of document.querySelectorAll('[data-list-controls]')){
+      const scope=toolbar.dataset.listControls;
+      toolbar.querySelector('.list-order').addEventListener('change',event=>{
+        const state=listViewState.get(scope);
+        if(!state)return;
+        listOrderPreferences.set(state.key,event.target.value);
+        renderListControls(scope,state.listEl,state.rows,state.key,state.dateField,state.makeRow);
+      });
+      toolbar.querySelector('.list-shuffle').addEventListener('click',()=>{
+        const state=listViewState.get(scope);
+        if(!state)return;
+        const queue=state.rows.filter(t=>!isOffline()||isOnDevice(t));
+        if(!queue.length){notify('Bu listede cihazda kayıtlı parça yok.');return;}
+        for(let i=queue.length-1;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1));
+          [queue[i],queue[j]]=[queue[j],queue[i]];
+        }
+        playTrackAt(0,queue);
+      });
+    }
     async function renderDownloadsView() {
+      const revision=++downloadListRevision;
       const downloads = await dbGetAllDownloads();
+      if(revision!==downloadListRevision)return;
       const listEl = document.getElementById('offlineDownloadsList');
+      renderListControls('downloads',listEl,downloads,'downloads','downloadedAt',downloadRow);
       const countEl = document.getElementById('downloadLibCount');
       const storageEl = document.getElementById('storageUsageIndicator');
-      listEl.innerHTML = '';
 
       if (countEl) countEl.textContent = `${downloads.length} parça`;
 
@@ -3357,11 +3483,7 @@ SOFTWARE.
         return;
       }
 
-      let totalBytes = 0;
-      downloads.forEach(d => {
-        totalBytes += recSize(d);
-        listEl.appendChild(downloadRow(d, downloads));
-      });
+      const totalBytes=downloads.reduce((sum,track)=>sum+recSize(track),0);
 
       if (storageEl) storageEl.textContent = `${(totalBytes / (1024 * 1024)).toFixed(1)} MB`;
     }
@@ -3406,6 +3528,7 @@ SOFTWARE.
     }
 
     async function openPlaylistView(name) {
+      const revision=resetLibraryListControls();
       document.getElementById('currentViewPlaylistTitle').textContent = name;
       setDlAllTarget(name === 'Favoriler' ? '__fav__' : null);
       const listEl = document.getElementById('libraryTracksList');
@@ -3420,14 +3543,16 @@ SOFTWARE.
           const tx = db.transaction('favorites', 'readonly');
           const req = tx.objectStore('favorites').getAll();
           req.onsuccess = () => {
+            if(revision!==libraryListRevision)return;
             const list = req.result || [];
             if (list.length === 0) {
               listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px; font-size: 13px;">Favorilere eklenmiş şarkı yok. Çalma ekranındaki kalp ikonuna basarak ekleyebilirsin.</div>`;
               return;
             }
-            list.forEach(t => listEl.appendChild(createRow(t, list)));
+            renderListControls('library',listEl,list,'favorites','listAddedAt',createRow);
           };
           req.onerror = () => {
+            if(revision!==libraryListRevision)return;
             listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px; font-size: 13px;">Favorilere eklenmiş şarkı yok.</div>`;
           };
         } catch(e) {
@@ -3435,16 +3560,19 @@ SOFTWARE.
         }
       } else if (name === 'Tüm İndirilenler') {
         const downloads = await dbGetAllDownloads();
+        if(revision!==libraryListRevision)return;
         if (downloads.length === 0) {
           listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px; font-size: 13px;">İndirilen şarkı yok.</div>`;
           return;
         }
-        downloads.forEach(t => listEl.appendChild(downloadRow(t, downloads)));
+        renderListControls('library',listEl,downloads,'library-downloads','downloadedAt',downloadRow);
       }
     }
 
     async function openCustomPlaylist(name) {
+      const revision=resetLibraryListControls();
       const playlists = await dbGetAllPlaylists();
+      if(revision!==libraryListRevision)return;
       const pl = playlists.find(p => p.name === name);
       if (!pl) return;
       document.getElementById('currentViewPlaylistTitle').textContent = pl.name;
@@ -3455,7 +3583,8 @@ SOFTWARE.
         listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px;">Bu liste boş.</div>`;
         return;
       }
-      pl.tracks.forEach(t => listEl.appendChild(createRow(t, pl.tracks,{playlistName:pl.name})));
+      renderListControls('library',listEl,pl.tracks,'playlist:'+pl.name,'listAddedAt',
+        (track,ordered)=>createRow(track,ordered,{playlistName:pl.name}));
     }
 
     // --- DOWNLOAD ---
@@ -4046,12 +4175,72 @@ SOFTWARE.
 
     // --- HEPSİNİ İNDİR (sırayla, tek tek) ---
     let dlAllTarget = null, dlAllRunning = false;
+    const bulkReports=new Map();
+    const needsForegroundDownload=()=>/iP(?:hone|ad|od)/.test(navigator.userAgent)||
+      (/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+    let downloadHiddenEpoch=0;
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden&&needsForegroundDownload()) downloadHiddenEpoch++;
+    });
+    function paintBulkReport(name) {
+      if(dlAllTarget!==name)return;
+      const st=document.getElementById('dlAllStatus');
+      const report=bulkReports.get(name);
+      st.style.display=report?'':'none';
+      const detailsOpen=st.dataset.target===name&&st.querySelector('details')?.open;
+      st.dataset.target=name||'';
+      st.replaceChildren();
+      if(!report)return;
+      const {total,ok,skip,failed,refused,waiting,paused}=report;
+      const summary=document.createElement('div');
+      summary.setAttribute('role','status');
+      summary.textContent=`${ok+skip}/${total} indirildi`
+        +(skip?` · ${skip} zaten vardı`:'')
+        +(failed.length?` · ${failed.length} başarısız`:'')
+        +(refused.length?` · ${refused.length} sunucu reddi`:'')
+        +(waiting?` · ${waiting} bekliyor`:'')
+        +(paused?' · Uygulamaya dönünce devam eder':'');
+      st.append(summary);
+      if(failed.length||refused.length) {
+        const details=document.createElement('details');
+        details.open=Boolean(detailsOpen);
+        details.style.marginTop='6px';
+        const heading=document.createElement('summary');
+        heading.textContent='İndirilemeyen parçalar';
+        const list=document.createElement('ul');
+        list.style.cssText='padding:4px 0 4px 21px;overflow-wrap:anywhere';
+        for(const [tracks,reason] of [[failed,'İndirme tamamlanamadı'],[refused,'Ses sunucusu reddetti']]) {
+          for(const track of tracks) {
+            const item=document.createElement('li');
+            item.textContent=(track.title||'İsimsiz parça')+' · '+reason;
+            list.append(item);
+          }
+        }
+        details.append(heading,list);
+        st.append(details);
+      }
+    }
     function setDlAllTarget(name) {
       dlAllTarget = name;
       const b = document.getElementById('dlAllBtn');
       if (b) b.style.display = name ? '' : 'none';
-      const st = document.getElementById('dlAllStatus');
-      if (st && !dlAllRunning) st.style.display = 'none';
+      paintBulkReport(name);
+    }
+    async function waitForDownloadForeground(report,name) {
+      if (!needsForegroundDownload()||!document.hidden) return;
+      report.paused=true;
+      paintBulkReport(name);
+      await new Promise(resolve=>{
+        const visible=()=>{
+          if(document.hidden)return;
+          document.removeEventListener('visibilitychange',visible);
+          resolve();
+        };
+        document.addEventListener('visibilitychange',visible);
+        visible();
+      });
+      report.paused=false;
+      paintBulkReport(name);
     }
     async function getTracksForTarget(name) {
       if (name === '__fav__') {
@@ -4067,21 +4256,39 @@ SOFTWARE.
       dlAllRunning=true;
       const seen = new Set();
       const tracks = (await getTracksForTarget(name)).filter(t => { const k = youtubeDownloadId(t.id) || youtubeDownloadId(t.sourceUrl); if (!k || seen.has(k)) return false; seen.add(k); return true; });
-      const st = document.getElementById('dlAllStatus');
-      const total = tracks.length; let done = 0, ok = 0, skip = 0, fail = 0, refused = 0;
+      const total=tracks.length;
       if (!total) {dlAllRunning=false;notify('Bu listede indirilecek YouTube şarkısı yok');return;}
-      st.style.display='';
-      const paint = () => { st.textContent = `${done}/${total} indirildi` + (skip ? ` · ${skip} zaten vardı` : '') + (fail ? ` · ${fail} başarısız` : ''); };
-      let waiting=0;
+      const report={total,ok:0,skip:0,failed:[],refused:[],waiting:0,paused:false};
+      bulkReports.delete(name);
+      bulkReports.set(name,report);
+      if(bulkReports.size>30)bulkReports.delete(bulkReports.keys().next().value);
+      paintBulkReport(name);
+      const attempt=async t=>{try{return await triggerDownload(t.id,t,{quiet:true});}catch{return 'hata';}};
       try {
-        for(let i=0;i<tracks.length;i++){
-          const t=tracks[i];if(isOffline()){waiting=tracks.length-i;break;}
-          let r;try{r=await triggerDownload(t.id,t,{quiet:true});}catch{r='hata';}
-          if(r==='çevrimdışı'){waiting=tracks.length-i;break;}
-          if(r==='ok')ok++;else if(r==='var')skip++;else if(r==='engelli')refused++;else fail++;done=ok+skip;paint();
+        for(let i=0;i<total;i++){
+          await waitForDownloadForeground(report,name);
+          if(isOffline()){report.waiting=total-i;break;}
+          const t=tracks[i], hiddenBefore=downloadHiddenEpoch;
+          let result=await attempt(t);
+          // Retry a transfer interrupted by app suspension once after resurfacing; never retry an explicit refusal here.
+          if(result==='hata'&&hiddenBefore!==downloadHiddenEpoch) {
+            await waitForDownloadForeground(report,name);
+            if(isOffline()){report.waiting=total-i;break;}
+            result=await attempt(t);
+          }
+          if(result==='çevrimdışı'){report.waiting=total-i;break;}
+          if(result==='ok')report.ok++;
+          else if(result==='var')report.skip++;
+          else if(result==='engelli')report.refused.push(t);
+          else report.failed.push(t);
+          paintBulkReport(name);
         }
-        notify('Toplu indirme: '+ok+' yeni, '+skip+' zaten vardı'+(fail?', '+fail+' başarısız':'')+(refused?', '+refused+' sunucu reddi':'')+(waiting?', bağlantı kesildi: '+waiting+' bekliyor':''));
-      }finally{dlAllRunning=false;}
+        const {ok,skip,failed,refused,waiting}=report;
+        notify('Toplu indirme: '+ok+' yeni, '+skip+' zaten vardı'+(failed.length?', '+failed.length+' başarısız':'')+(refused.length?', '+refused.length+' sunucu reddi':'')+(waiting?', bağlantı kesildi: '+waiting+' bekliyor':''));
+      }finally{
+        dlAllRunning=false;
+        paintBulkReport(name);
+      }
 
       if (dlAllTarget === name) openCustomPlaylistOrFav(name);
     }
@@ -4172,9 +4379,18 @@ SOFTWARE.
             const w = reg.installing; if (w) w.addEventListener('statechange', () => dbg('SW', 'durum: ' + w.state));
           });
         }).catch(err => console.warn('SW kayıt hatası', err));
-        navigator.serviceWorker.addEventListener('controllerchange', () => dbg('SW', 'yeni sürüm devreye girdi'));
-        navigator.serviceWorker.addEventListener('message', e => dbg('SW', 'mesaj: ' + JSON.stringify(e.data)));
-        navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('version'));
+        const pingController=()=>navigator.serviceWorker.controller?.postMessage('version');
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          localRangeController=null;
+          pingController();
+          dbg('SW','yeni sürüm devreye girdi');
+        });
+        navigator.serviceWorker.addEventListener('message',e=>{
+          if (e.data?.localAudioRange===true&&e.source===navigator.serviceWorker.controller) localRangeController=e.source;
+          dbg('SW','mesaj: '+JSON.stringify(e.data));
+        });
+        pingController();
+        navigator.serviceWorker.ready.then(pingController);
       });
     }
   </script>

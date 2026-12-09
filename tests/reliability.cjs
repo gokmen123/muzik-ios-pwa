@@ -72,7 +72,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.25/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.26/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -387,6 +387,54 @@ async function run(engine,url){
    await wait(p,()=>!dlAllRunning&&document.querySelector('.toast-pill').textContent.includes('3 zaten vardı'));
    assert.equal(mediaCalls,after);
  });
+ await test(engine,'Toplu durum: arka plandan dönünce sıra sürer; reddedilen ve başarısız adları ayrı',async()=>{
+   const pg=await c.newPage();
+   try{
+    await pg.goto(url,{waitUntil:'domcontentloaded'});
+    const report=await pg.evaluate(async()=>{
+      Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone QA'});
+      Object.defineProperty(navigator,'onLine',{configurable:true,value:true});
+      let hidden=false;
+      Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+      const visibility=v=>{hidden=v;document.dispatchEvent(new Event('visibilitychange'));};
+      const tracks=[
+        {id:'QA_BULK0001',title:'Kesintiye uğrayan'},
+        {id:'QA_BULK0002',title:'Sunucu engeli'},
+        {id:'QA_BULK0003',title:'Genel hata'},
+        {id:'QA_BULK0004',title:'Önceden kayıtlı'}
+      ];
+      const calls=[];
+      getTracksForTarget=async()=>tracks;
+      triggerDownload=async(_,track)=>{
+        calls.push(track.id);
+        if(track===tracks[0]&&calls.length===1){visibility(true);return 'hata';}
+        return ['ok','engelli','hata','var'][tracks.indexOf(track)];
+      };
+      openCustomPlaylistOrFav=()=>{};
+      setDlAllTarget('QA Pop');
+      const job=downloadAllCurrent();
+      for(let n=0;n<20&&!bulkReports.get('QA Pop')?.paused;n++)await Promise.resolve();
+      const pausedText=document.getElementById('dlAllStatus').textContent;
+      const pausedCalls=calls.length;
+      visibility(false);
+      await job;
+      const status=document.getElementById('dlAllStatus');
+      const final=status.textContent;
+      setDlAllTarget('QA Yabancı');
+      const hiddenOther=status.style.display==='none';
+      setDlAllTarget('QA Pop');
+      return {pausedText,pausedCalls,calls,final,hiddenOther,restored:status.textContent===final,
+        labels:[...status.querySelectorAll('li')].map(x=>x.textContent)};
+    });
+    assert.match(report.pausedText,/Uygulamaya dönünce devam eder/);
+    assert.equal(report.pausedCalls,1);
+    assert.deepEqual(report.calls,['QA_BULK0001','QA_BULK0001','QA_BULK0002','QA_BULK0003','QA_BULK0004']);
+    assert.match(report.final,/2\/4 indirildi · 1 zaten vardı · 1 başarısız · 1 sunucu reddi/);
+    assert.deepEqual(report.labels,['Genel hata · İndirme tamamlanamadı','Sunucu engeli · Ses sunucusu reddetti']);
+    assert.equal(report.hiddenOther,true);
+    assert.equal(report.restored,true);
+   }finally{await pg.close();}
+ });
  await test(engine,'Öneriler kuyruktan ayrı; uzun kuyrukta müzik dışı ve eski yanıt yok',async()=>{
    const ids=await p.evaluate(async()=>{activePlaylist=Array.from({length:7},(_,i)=>({id:i===0?'QAFIX_A0001':'QUEUE_'+i+'AAAA',title:'QA parça A',artist:'QA',cover:'icons/cover1.png'}));activeTrackIndex=0;await renderPlayerUpNext();return [...document.querySelectorAll('#relatedMusicList .track-item')].map(x=>x.dataset.trackId)});
    assert.deepEqual(ids,['QARELATED01']);assert.equal(await p.locator('#playerUpNextList .track-item').count(),6);
@@ -542,8 +590,8 @@ async function run(engine,url){
     await pg.evaluate(useLocal=>{
       const original=buildStreamUrl;
       window.qaHosts=[];
-      buildStreamUrl=(id,host)=>{
-        window.qaHosts.push(host);
+      buildStreamUrl=(id,host=COMPANION_INSTANCES[0])=>{
+        if(id==='2hp7wHaWi9M')window.qaHosts.push(host);
         return useLocal?location.origin+'/__qa_deny_audio?host='+encodeURIComponent(host)+'&id='+id:original(id,host);
       };
       const raw=buildStreamUrl('2hp7wHaWi9M',COMPANION_INSTANCES[0]);
@@ -833,7 +881,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.25: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.26: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -846,13 +894,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v36')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v36');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.25 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v37')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v37');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.26 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.25/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.26/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});
