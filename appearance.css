@@ -456,3 +456,8 @@ body { min-height: 100dvh; padding-bottom: calc(var(--safe-bottom) + var(--tab-h
 :root[data-motion="off"] :is(.flow-transport-symbol i,.btn-circle-play) { transition:none !important; }
 @media (prefers-reduced-motion:reduce) { :is(.flow-transport-symbol i,.btn-circle-play) { transition:none !important; } }
 @media(max-width:360px){:root[data-layout="flow"] .flow-masthead-tag{letter-spacing:0;font-size:8px}:root[data-layout="flow"] .header-actions .btn-account{padding-inline:7px}}
+#ytPlaylistInput{width:100%;box-sizing:border-box;resize:vertical;min-height:84px}
+#ytImportHelp,#ytImportStatus,.queue-note,.related-music p{font-size:.82rem;color:var(--text-sub);margin:8px 0}
+.related-music[hidden],.related-music p:empty,#ytImportStatus:empty{display:none}
+.related-music{margin-top:16px;border-top:1px solid var(--card-border);padding-top:12px}
+.related-music h3{margin:0;color:var(--text-main);font-size:1rem}

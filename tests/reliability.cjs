@@ -21,7 +21,7 @@ async function run(engine,url){
  const browser=await (engine==='Chrome'?pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined}):pw.webkit.launch({headless:true}));
  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,serviceWorkers:'block'});
  const p=await c.newPage();p.setDefaultTimeout(5500);
- const id='QA_T00NE_A1';let searchCalls=0;let waitForSlowStart;
+ const id='QA_T00NE_A1';let searchCalls=0,ytCalls=0,mediaCalls=0;let waitForSlowStart;
  await c.route('**/*',async r=>{
    const u=new URL(r.request().url());
    if(u.origin===url)return r.continue();
@@ -32,7 +32,10 @@ async function run(engine,url){
      if(q==='Ton A')await new Promise(x=>setTimeout(x,500));
      return r.fulfill({headers:head,json:[{videoId:id,title:q==='Ton A'?'Farklı çevrimiçi sonuç':q+' sonuç',author:'Test',lengthSeconds:12}]}).catch(()=>{});
    }
+   if(u.pathname.includes('/api/v1/'))ytCalls++;
+   if(u.pathname.includes('/videos/')){const v=u.pathname.split('/').pop();if(u.search.includes('recommendedVideos')){if(v==='QAFIX_A0001')await new Promise(r=>setTimeout(r,160));return r.fulfill({headers:head,json:{recommendedVideos:[{videoId:v==='QAFIX_B0002'?'QARELATED02':'QARELATED01',title:'Related music',author:'Artist',categoryId:10},{videoId:'QAGAMING001',title:'Gaming',categoryId:20}]}}).catch(()=>{});}return r.fulfill({headers:head,json:{videoId:v,title:v==='QAFIX_A0001'?'QA parça A':'QA parça B',author:'QA',lengthSeconds:12}});}
    if(u.pathname.includes('/playlists/'))return r.fulfill({headers:head,json:{title:'QA Açık Liste',videoCount:1,videos:[{videoId:id,title:'QA Parça',author:'QA',lengthSeconds:12}]}});
+   if(u.pathname.includes('/companion/'))mediaCalls++;
    if(u.pathname.includes('/companion/'))return r.fulfill({headers:head,contentType:'audio/wav',body:a.buffer});
    return r.fulfill({status:404,headers:head,body:''});
  });
@@ -68,7 +71,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.17/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.18/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -77,9 +80,9 @@ async function run(engine,url){
  });
  await test(engine,'Google hesabı bağlanmış gibi gösterilmiyor',async()=>{
    await p.locator('#headerYtBtn').click();
-   await p.getByRole('button',{name:'Google Girişi',exact:true}).click();
-   await p.locator('.btn-google-sign').click();
-   await wait(p,()=>document.body.innerText.includes('şu anda etkin değil')||document.body.innerText.includes('bu sürümde etkin değil'));
+   await p.getByRole('button',{name:'Hesap durumu',exact:true}).click();
+   assert.equal(await p.locator('.btn-google-sign').count(),0);
+   assert.match(await p.locator('#ytTabGoogle').innerText(),/etkin değil/);
    assert.notEqual(await p.locator('#ytAccountLabel').innerText(),'YouTube Bağlı');
    await p.evaluate(()=>closeModals());
  });
@@ -139,7 +142,7 @@ async function run(engine,url){
    await p.getByRole('button',{name:'Link Yapıştır',exact:true}).click();
    await p.locator('#ytPlaylistInput').fill('https://www.youtube.com/playlist?list=TEST_ONLY');
    await p.locator('button[onclick="importFromInput()"]').click();
-   await tab(p,'tabLibrary');
+   await wait(p,()=>document.querySelector('#tabLibrary').classList.contains('active'));
    await p.locator('.custom-playlist-card').filter({hasText:'QA Açık Liste'}).click();
    await wait(p,()=>document.querySelector('#libraryTracksList')?.innerText.includes('QA Parça'));
    await p.locator('#libraryTracksList [data-dl]').click();
@@ -333,6 +336,78 @@ async function run(engine,url){
    await c.setOffline(true);
    try{await tab(p,'tabLibrary');await tab(p,'tabDownloads');await wait(p,id=>{const img=document.querySelector('#offlineDownloadsList [data-track-id='+id+'] img');return img?.complete&&img.naturalWidth>0&&img.src.startsWith('data:image/png');},id);}finally{await c.setOffline(false)}
  });
+
+ const pasteYt=async input=>{
+   await p.locator('#headerYtBtn').click();
+   await p.getByRole('button',{name:'Link Yapıştır',exact:true}).click();
+   await p.locator('#ytPlaylistInput').fill(input);
+   await p.locator('#ytImportButton').click();
+ };
+ await test(engine,'Tek bağlantı ile doğru video metadata kaydediliyor',async()=>{
+   await pasteYt('https://music.youtube.com/watch?v=QAFIX_A0001');
+   await wait(p,()=>document.querySelector('#tabLibrary.active')&&document.querySelector('#currentViewPlaylistTitle').textContent==='YouTube · QA parça A');
+   const pl=await p.evaluate(async()=>(await dbGetAllPlaylists()).find(x=>x.name==='YouTube · QA parça A'));
+   assert.deepEqual(pl.tracks.map(x=>x.id),['QAFIX_A0001']);
+ });
+ await test(engine,'Karma çoklu bağlantı: liste + video, tekrar ve yanlış host ayrılıyor',async()=>{
+   const input=['https://youtu.be/QAFIX_A0001','https://www.youtube.com/watch?v=QAFIX_A0001','https://music.youtube.com/watch?v=QAFIX_B0002','https://www.youtube.com/playlist?list=TEST_ONLY','https://www.youtube.com.evil.example/watch?v=QAFIX_BAD33'].join('\n');
+   await pasteYt(input);
+   await wait(p,()=>document.querySelector('#currentViewPlaylistTitle').textContent==='YouTube · 3 bağlantı');
+   const pl=await p.evaluate(async()=>(await dbGetAllPlaylists()).find(x=>x.name==='YouTube · 3 bağlantı'));
+   assert.deepEqual(pl.tracks.map(x=>x.id),['QAFIX_A0001','QAFIX_B0002',id]);
+   assert.match(await p.locator('.toast-pill').textContent(),/1 geçersiz.*1 tekrar atlandı/);
+ });
+ await test(engine,'Özel liste ve disk yazma hatası yanlış başarı bildirmiyor',async()=>{
+   const calls=ytCalls;
+   await pasteYt('https://music.youtube.com/playlist?list=LM');
+   assert.match(await p.locator('#ytImportStatus').innerText(),/Hesaba özel/);assert.equal(ytCalls,calls);
+   await p.locator('#ytTabLink .btn-modal-cancel').click();
+   await p.evaluate(()=>{window.qaSaveList=dbSavePlaylist;dbSavePlaylist=async()=>false;});
+   try{
+     await pasteYt('https://youtu.be/QAFIX_B0002');
+     await wait(p,()=>document.querySelector('#ytImportStatus').textContent.includes('kaydedilemedi'));
+     assert.equal(await p.locator('#ytImportButton').isEnabled(),true);
+   }finally{await p.evaluate(()=>{dbSavePlaylist=qaSaveList;});await p.locator('#ytTabLink .btn-modal-cancel').click();}
+ });
+ await test(engine,'Toplu indirme iki yeni parçayı kaydeder, ikincide tekrar indirmez',async()=>{
+   await tab(p,'tabLibrary');
+   await p.locator('.custom-playlist-card').filter({hasText:'YouTube · 3 bağlantı'}).click();
+   await p.locator('#dlAllBtn').click();
+   await wait(p,()=>!dlAllRunning&&document.querySelector('.toast-pill').textContent.includes('2 yeni'));
+   const after=mediaCalls;const out=await p.evaluate(async()=>(await dbGetAllDownloads()).filter(x=>x.id.startsWith('QAFIX')).length);
+   assert.equal(out,2);
+   await p.locator('#dlAllBtn').click();
+   await wait(p,()=>!dlAllRunning&&document.querySelector('.toast-pill').textContent.includes('3 zaten vardı'));
+   assert.equal(mediaCalls,after);
+ });
+ await test(engine,'Öneriler kuyruktan ayrı; uzun kuyrukta müzik dışı ve eski yanıt yok',async()=>{
+   const ids=await p.evaluate(async()=>{activePlaylist=Array.from({length:7},(_,i)=>({id:i===0?'QAFIX_A0001':'QUEUE_'+i+'AAAA',title:'QA parça A',artist:'QA',cover:'icons/cover1.png'}));activeTrackIndex=0;await renderPlayerUpNext();return [...document.querySelectorAll('#relatedMusicList .track-item')].map(x=>x.dataset.trackId)});
+   assert.deepEqual(ids,['QARELATED01']);assert.equal(await p.locator('#playerUpNextList .track-item').count(),6);
+   const last=await p.evaluate(async()=>{const slow=renderPlayerUpNext();await new Promise(r=>setTimeout(r,35));activePlaylist[0]={id:'QAFIX_B0002',title:'QA parça B',artist:'QA'};const fast=renderPlayerUpNext();await Promise.all([slow,fast]);return [...document.querySelectorAll('#relatedMusicList .track-item')].map(x=>x.dataset.trackId)});
+   assert.deepEqual(last,['QARELATED02']);
+ });
+ await test(engine,'Çevrimdışı: kuyrukta sadece kayıtlı; aktarım ve indirme ağ isteği yapmıyor',async()=>{
+   const also='QAUNSAVED01',before=[ytCalls,mediaCalls];
+   await c.setOffline(true);
+   try{
+     await wait(p,()=>navigator.onLine===false);
+     const values=await p.evaluate(async id=>{
+       activePlaylist=[{id:'QAFIX_A0001',title:'A',artist:'QA'},{id,title:'Uzaktaki',artist:'QA'},{id:'QAFIX_B0002',title:'B',artist:'QA'}];activeTrackIndex=0;
+       await renderPlayerUpNext();
+       const rows=[...document.querySelectorAll('#playerUpNextList .track-item')].map(x=>x.dataset.trackId);
+       nextTrack(); const next=activePlaylist[activeTrackIndex].id;
+       const dl=await triggerDownload(id,{id,title:'Eksik'},{quiet:true});return {rows,next,dl,related:!document.querySelector('#relatedMusicPanel').hidden};
+     },also);
+     assert.deepEqual(values,{rows:['QAFIX_B0002'],next:'QAFIX_B0002',dl:'çevrimdışı',related:false});
+     await pasteYt('https://youtu.be/QAFIX_A0001');
+     assert.match(await p.locator('#ytImportStatus').innerText(),/internet bağlantısı gerekiyor/);
+     await p.locator('#ytTabLink .btn-modal-cancel').click();
+     await p.evaluate(()=>setDlAllTarget('YouTube · 3 bağlantı'));
+     await p.locator('#dlAllBtn').click();
+     assert.match(await p.locator('.toast-pill').textContent(),/Toplu indirmek için internet/);
+     assert.deepEqual([ytCalls,mediaCalls],before);
+   }finally{await c.setOffline(false);}
+ });
  } finally{await c.close();await browser.close();}
 }
 const cp=require('node:child_process');
@@ -343,7 +418,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.17: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.18: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -356,13 +431,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v28')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v28');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.17 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v29')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v29');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.18 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.17/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.18/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

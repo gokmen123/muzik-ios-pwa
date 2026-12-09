@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Müzik</title>
-  
+
   <!-- iOS PWA Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.17">
-  <script src="appearance.js?v=0.7.17"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.18">
+  <script src="appearance.js?v=0.7.18"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1031,11 +1031,11 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.3 0 2.1-.8 1.7-1.9-.4-1.3.4-2.1 1.6-2.1h2.4c2.1 0 3.3-2 3.3-4.5A9 9 0 0 0 12 3Z"/><path stroke-linecap="round" d="M7.5 10h.01M11 6.8h.01M15.4 7.8h.01M17.4 11.5h.01"/></svg>
           Tema
         </button>
-        <button type="button" class="btn-account" id="headerYtBtn" onclick="openYouTubeAccountModal()">
+        <button type="button" class="btn-account" id="headerYtBtn" aria-label="YouTube Bağlantıları" onclick="openYouTubeAccountModal()">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" style="color: #ef4444;">
             <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
           </svg>
-          <span id="ytAccountLabel">YouTube Bağla</span>
+          <span id="ytAccountLabel">YouTube</span>
         </button>
       </div>
     </header>
@@ -1143,7 +1143,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.17 iOS">v0.7.17 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.18 iOS">v0.7.18 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1152,7 +1152,7 @@
       <span class="mini-player-title" id="miniTitle">Parça Adı</span>
       <span class="mini-player-artist" id="miniArtist">Sanatçı</span>
     </button>
-    
+
     <!-- Mini Equalizer wave -->
     <div class="eq-wave" id="miniEqWave" style="margin-right: 6px;">
       <div class="eq-bar"></div>
@@ -1354,17 +1354,18 @@ SOFTWARE.
     <!-- Up-Next (Sıradaki Parçalar - Android 0.7.1 Eşitlemesi) -->
     <div class="up-next-card">
       <div class="up-next-title-row">
-        <span>Sıradaki Parçalar (Up-Next)</span>
+        <span>Sıradaki Parçalar</span>
         <span style="font-size: 11px; color: var(--accent);">Otomatik Çal</span>
       </div>
-      <div class="track-list" id="playerUpNextList"></div>
+      <div class="track-list" id="playerUpNextList" aria-label="Çalma sırası"></div>
+      <section id="relatedMusicPanel" class="related-music" aria-labelledby="relatedMusicTitle" hidden><h3 id="relatedMusicTitle">Benzer parçalar</h3><p id="relatedMusicStatus" role="status"></p><div class="track-list" id="relatedMusicList"></div></section>
     </div>
   </div>
 
   <!-- YOUTUBE HESAP & LİSTE ENTEGRASYON MODAL -->
   <div class="ios-modal" id="modalYouTube">
     <div class="ios-modal-box">
-      <div class="ios-modal-title">YouTube Hesabı & Favoriler</div>
+      <div class="ios-modal-title">YouTube Bağlantıları</div>
       <div class="ios-modal-desc">
         Herkese açık YouTube veya YouTube Music çalma listelerini iPhone'una aktar.
       </div>
@@ -1372,33 +1373,23 @@ SOFTWARE.
       <!-- Segmented Mode Pills -->
       <div class="modal-tab-pills">
         <button class="modal-pill active" onclick="switchYtModalTab('link', this)">Link Yapıştır</button>
-        <button class="modal-pill" onclick="switchYtModalTab('google', this)">Google Girişi</button>
+        <button class="modal-pill" onclick="switchYtModalTab('google', this)">Hesap durumu</button>
         <button class="modal-pill" onclick="switchYtModalTab('curated', this)">Hazır Listeler</button>
       </div>
 
       <!-- MODE 1: LINK IMPORT -->
       <div id="ytTabLink">
-        <input type="text" id="ytPlaylistInput" class="ios-modal-input" placeholder="YouTube Music liste veya parça linki yapıştır...">
-        <div style="font-size: 11px; color: var(--text-sub); margin-bottom: 14px; line-height: 1.4;">
-          💡 İpucu: YouTube Music'te bir listenin veya "Beğenilen Müzikler"in paylaşım linkini kopyalayıp buraya yapıştırman yeterlidir.
-        </div>
+        <textarea id="ytPlaylistInput" class="ios-modal-input" rows="4" maxlength="8000" aria-describedby="ytImportHelp" aria-label="YouTube bağlantıları" placeholder="Parça veya liste bağlantısı; her satıra bir tane"></textarea>
+        <p id="ytImportHelp">En fazla 12 açık parça veya liste bağlantısı. Hesaba özel listeler aktarılmaz. Kitaplık’a ekledikten sonra listede Hepsini indir’e dokun.</p><p id="ytImportStatus" role="status"></p>
         <div class="ios-modal-buttons">
           <button class="btn-modal-cancel" onclick="closeModals()">Kapat</button>
-          <button class="btn-modal-action" onclick="importFromInput()">İçe Aktar</button>
+          <button class="btn-modal-action" id="ytImportButton" onclick="importFromInput()">İçe Aktar</button>
         </div>
       </div>
 
       <!-- MODE 2: GOOGLE IDENTITY / OAUTH -->
       <div id="ytTabGoogle" style="display: none;">
-        <button class="btn-google-sign" onclick="triggerGoogleSignIn()">
-          <svg width="18" height="18" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-          </svg>
-          Google hesabı bağlantısı
-        </button>
+
         <div style="font-size: 11px; color: var(--text-sub); line-height: 1.4; margin-bottom: 12px;">
           Bu sürümde Google hesabı bağlantısı etkin değil. Açık bir YouTube çalma listesini Link Yapıştır sekmesinden içe aktarabilirsin.
         </div>
@@ -1463,7 +1454,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.17';
+    const APP_VERSION = '0.7.18';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1734,14 +1725,14 @@ SOFTWARE.
 
     async function dbSavePlaylist(name, tracks) {
       return new Promise((resolve) => {
-        if (!db || !db.objectStoreNames || !db.objectStoreNames.contains('playlists')) return resolve();
+        if (!db || !db.objectStoreNames || !db.objectStoreNames.contains('playlists')) return resolve(false);
         try {
           const tx = db.transaction('playlists', 'readwrite');
           tx.objectStore('playlists').put({ name, tracks, updatedAt: Date.now() });
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = tx.onabort = () => resolve(false);
         } catch(e) {
-          resolve();
+          resolve(false);
         }
       });
     }
@@ -1776,6 +1767,7 @@ SOFTWARE.
     async function getWorkingInstance() {
       if (_cachedInstance) return _cachedInstance;
       for (const inst of INVIDIOUS_INSTANCES) {
+        if(navigator.onLine === false) break;
         try {
           const r = await fetch(`${inst}/api/v1/stats`, { signal: AbortSignal.timeout(4000) });
           if (r.ok) { _cachedInstance = inst; return inst; }
@@ -2073,9 +2065,10 @@ SOFTWARE.
     let _currentStreamTrack = null;
 
     function playTrackAt(index, queue = null, resumeAt = 0) {
+      const requested=(queue||activePlaylist)[index];if(!requested)return;
+      if(isOffline()&&!isOnDevice(requested)){notify("Bu parça cihazda kayıtlı değil. Çevrimiçi olunca dinleyebilirsin.");return;}
       saveListeningPosition(true);
-      if (queue) activePlaylist = queue;
-      if (index < 0 || index >= activePlaylist.length) return;
+      if(queue)activePlaylist=queue;
       activeTrackIndex = index;
       const track = activePlaylist[activeTrackIndex];
       const seq = ++_playSeq;
@@ -2102,6 +2095,7 @@ SOFTWARE.
           _doPlay(audio, currentObjectBlobUrl, track, seq, resumeAt);
           return;
         }
+        if(isOffline()){notify("Bu parça çevrimdışı çalınamıyor: yerel dosya bulunamadı.");return;}
         // Canlı akış: adresi her zaman ses sunucusundan (companion) üret
         if (!track.id || !isRealYtId(track.id)) {
           if (track.src) { _doPlay(audio, track.src, track, seq, resumeAt); return; }
@@ -2119,7 +2113,7 @@ SOFTWARE.
     // Ses sunucusu hata verirse sessizce sıradaki sunucuyu dene
     audio.addEventListener('error', async () => {
       const track = _currentStreamTrack;
-      if (!track || activePlaylist[activeTrackIndex] !== track) return;
+      if (!track || activePlaylist[activeTrackIndex] !== track || isOffline()) return;
       const seq = _playSeq;
       _streamAttempt++;
       dbg('YEDEK', `sunucu değiştiriliyor, deneme ${_streamAttempt + 1}/${COMPANION_ORDER.length}`);
@@ -2197,6 +2191,7 @@ SOFTWARE.
     }
 
     function preloadNext() {
+      if(isOffline())return;
       const nextIdx = (activeTrackIndex + 1) % activePlaylist.length;
       const next = activePlaylist[nextIdx];
       if (!next) return;
@@ -2217,19 +2212,14 @@ SOFTWARE.
       if (navigator.vibrate) navigator.vibrate(10);
     }
 
-    function nextTrack() {
-      const nextIdx = (activeTrackIndex + 1) % activePlaylist.length;
-      playTrackAt(nextIdx);
+    function stepTrack(direction, automatic=false){
+      const size=activePlaylist.length;if(!size)return;
+      if(!isOffline()){playTrackAt((activeTrackIndex+direction+size)%size);return;}
+      for(let offset=1;offset<size;offset++){const idx=(activeTrackIndex+direction*offset+size)%size;if(isOnDevice(activePlaylist[idx])){playTrackAt(idx);return;}}
+      if(!automatic)notify("Sırada cihazda kayıtlı başka parça yok.");
     }
-
-    function prevTrack() {
-      if (audio.currentTime > 3) {
-        audio.currentTime = 0;
-      } else {
-        const prevIdx = (activeTrackIndex - 1 + activePlaylist.length) % activePlaylist.length;
-        playTrackAt(prevIdx);
-      }
-    }
+    function nextTrack(){stepTrack(1);}
+    function prevTrack(){if(audio.currentTime>3)audio.currentTime=0;else stepTrack(-1);}
 
     function seekRelative(sec) {
       if (audio.duration && isFinite(audio.duration)) {
@@ -2268,7 +2258,7 @@ SOFTWARE.
     audio.addEventListener('pause', () => setPlaybackStatus(false));
     audio.addEventListener('ended', () => {
       saveListeningPosition(true, true);
-      nextTrack();
+      stepTrack(1,true);
     });
 
     // --- DÜZGÜN VE KESİNTİSİZ SARMA (SMOOTH SEEK ENGINE) ---
@@ -2693,58 +2683,57 @@ SOFTWARE.
       CURATED_FEED.forEach(t => listEl.appendChild(createRow(t, CURATED_FEED)));
     }
 
-    async function renderPlayerUpNext() {
-      playerUpNextList.innerHTML = '<div style="color:var(--text-sub);font-size:12px;padding:8px 4px;">Yükleniyor...</div>';
-      const track = activePlaylist[activeTrackIndex];
-
-      // 1. Mevcut playlist'ten devam edenler
-      let items = activePlaylist.filter((_, i) => i !== activeTrackIndex);
-
-      // 2. YouTube related videos (Invidious API)
-      if (track && track.id && items.length < 5) {
-        try {
-          const inst = await getWorkingInstance();
-          const r = await fetch(`${inst}/api/v1/videos/${track.id}?fields=recommendedVideos`, {
-            signal: AbortSignal.timeout(5000)
-          });
-          if (r.ok) {
-            const data = await r.json();
-            const related = (data.recommendedVideos || []).slice(0, 10).map(v => ({
-              id: v.videoId,
-              title: v.title,
-              artist: v.author || "YouTube",
-              duration: timeFormat(v.lengthSeconds || 0),
-              durationSec: v.lengthSeconds || 0,
-              cover: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-              src: buildStreamUrl(v.videoId),
-              glow: "rgba(239, 68, 68, 0.35)"
-            }));
-            // Daha önce listede olmayan önerileri ekle
-            const existingIds = new Set(items.map(t => t.id));
-            related.forEach(t => { if (!existingIds.has(t.id)) items.push(t); });
-          }
-        } catch(e) {
-          console.warn("Related videos fetch failed:", e);
-        }
-      }
-
-      // 3. Hiç yoksa CURATED_FEED'den doldur
-      if (items.length === 0) {
-        items = CURATED_FEED.filter(t => !track || t.id !== track.id);
-      }
-
-      playerUpNextList.innerHTML = '';
-      const upQueue = [...activePlaylist.slice(activeTrackIndex + 1), ...items.slice(0, 12)];
-      // Tekrar önle
-      const seen = new Set(); const finalList = [];
-      for (const t of upQueue) { if (!seen.has(t.id)) { seen.add(t.id); finalList.push(t); } }
-
-      if (finalList.length === 0) {
-        playerUpNextList.innerHTML = '<div style="color:var(--text-sub);font-size:12px;padding:8px 4px;">Başka parça bulunamadı.</div>';
-        return;
-      }
-      finalList.slice(0, 10).forEach(t => playerUpNextList.appendChild(createRow(t, [...activePlaylist, ...finalList])));
+    let relatedRequest;
+    const isOffline = () => navigator.onLine === false;
+    const isOnDevice = t => Boolean(t && (t.blob || downloadedTrackIds.has(t.id)));
+    const musicStop = new Set(['official','music','audio','video','youtube','lyrics','records','live','version','the','and','feat','topic','müzik','klip','dinle']);
+    const musicWords = s => (String(s||'').toLocaleLowerCase('tr').match(/\p{L}[\p{L}\p{N}]{2,}/gu)||[]).filter(w=>!musicStop.has(w));
+    function validMusic(v, track) {
+      const category=String(v.genre||v.category||'').toLowerCase();
+      if (Number(v.categoryId)===10 || category==='music'||category==='müzik') return true;
+      if (category||v.categoryId) return false;
+      const words=musicWords(track.title), title=new Set(musicWords(v.title));
+      const artist=musicWords(track.artist), candidate=new Set(musicWords(v.author+' '+v.title));
+      const shared=words.filter(w=>title.has(w)).length;
+      return (artist.length>=2 && artist.every(w=>candidate.has(w))) || (shared>=2 && shared/Math.max(1,words.length)>=.5);
     }
+    async function renderPlayerUpNext() {
+      relatedRequest?.abort();
+      const req=new AbortController();
+      relatedRequest=req;
+      const track=activePlaylist[activeTrackIndex];
+      const panel=document.getElementById('relatedMusicPanel'), list=document.getElementById('relatedMusicList'), msg=document.getElementById('relatedMusicStatus');
+      const seen=new Set(track?[track.id]:[]);
+      const items=[...activePlaylist.slice(activeTrackIndex+1),...activePlaylist.slice(0,activeTrackIndex)]
+        .filter(t=>t?.id&&!seen.has(t.id)&&(!isOffline()||isOnDevice(t))&&seen.add(t.id)).slice(0,10);
+      playerUpNextList.replaceChildren(...items.map(t=>createRow(t,activePlaylist)));
+      if (!items.length) {const note=document.createElement('p');note.className='queue-note';note.textContent=isOffline()?'Sırada cihazda kayıtlı başka parça yok.':'Sıra boş.';playerUpNextList.append(note);}
+      list.replaceChildren();msg.textContent='';panel.hidden=true;
+      if (!track || isOffline() || !isRealYtId(track.id)) return;
+      panel.hidden=false;msg.textContent='Benzer parçalar aranıyor…';
+      try {
+        const host=await getWorkingInstance();
+        if(req.signal.aborted||isOffline())return;
+        const timer=setTimeout(()=>req.abort(),5000);
+        let data;
+        try {
+          const r=await fetch(host+'/api/v1/videos/'+encodeURIComponent(cleanVideoId(track.id))+'?fields=recommendedVideos',{signal:req.signal});
+          if(!r.ok)throw new Error('HTTP '+r.status);
+          data=await r.json();
+        } finally {clearTimeout(timer);}
+        if(relatedRequest!==req||req.signal.aborted||isOffline())return;
+        const known=new Set(activePlaylist.map(t=>t.id)), related=[];
+        for(const v of (Array.isArray(data.recommendedVideos)?data.recommendedVideos:[])){
+          if(!v?.title||!isRealYtId(v.videoId)||known.has(v.videoId)||!validMusic(v,track))continue;
+          known.add(v.videoId);related.push(ytMetadataTrack(v));
+          if(related.length===8)break;
+        }
+        msg.textContent=related.length?'':'Uygun müzik önerisi bulunamadı.';
+        list.replaceChildren(...related.map(t=>createRow(t,related)));
+      } catch {if(relatedRequest===req&&!isOffline())msg.textContent='Öneriler şu an alınamadı.';}
+    }
+    for(const event of ['offline','online'])window.addEventListener(event,()=>{if(systemTrack||relatedRequest)void renderPlayerUpNext();});
+
 
     async function renderDownloadsView() {
       const downloads = await dbGetAllDownloads();
@@ -2871,6 +2860,7 @@ SOFTWARE.
       for (let round = 0; round < 2; round++) {
         if (round) { dbg('İNDİR', `${cleanId}: tüm sunucular başarısız, 2 sn sonra yeniden deneniyor`); await new Promise(r => setTimeout(r, 2000)); }
         for (const i of COMPANION_ORDER) {
+          if(isOffline()) break;
           fetchBlobWithStall.lastReason = '';
           const b = await fetchBlobWithStall(buildStreamUrl(cleanId, COMPANION_INSTANCES[i]));
           const host = COMPANION_INSTANCES[i].replace('https://','');
@@ -2882,21 +2872,6 @@ SOFTWARE.
       }
       fetchTrackAudio.lastReasons = reasons.join(' | ');
       return null;
-    }
-
-    // Kapağı küçük boyutta (birkaç KB) kaydet ki internetsizken de görünsün
-    async function fetchCoverDataUrl(track) {
-      try {
-        let url = track.cover;
-        if (!url) return null;
-        if (url.startsWith('data:')) return url;
-        if (url.includes('i.ytimg.com')) url = url.replace(/hqdefault|maxresdefault|sddefault/, 'mqdefault');
-        else return null; // yerel ikonlar zaten önbellekte
-        const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-        if (!res.ok) return null;
-        const b = await res.blob();
-        return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(null); fr.readAsDataURL(b); });
-      } catch(e) { return null; }
     }
 
     const _downloadsInFlight = new Set();
@@ -2913,16 +2888,17 @@ SOFTWARE.
           if (!opts.quiet) notify(`"${track.title}" zaten cihazda kayıtlı ✅`);
           return 'var';
         }
+        if(isOffline()){if(!opts.quiet)notify('İndirmek için internet bağlantısı gerekiyor.');return 'çevrimdışı';}
         if (_downloadsInFlight.has(id)) return 'sürüyor';
         _downloadsInFlight.add(id);
 
         if (!opts.quiet) notify(`"${track.title}" indiriliyor... ⏳`);
         dbg('İNDİR', `başladı: ${track.id} "${(track.title||'').slice(0,40)}"`);
         try {
-          const [blob, coverData] = await Promise.all([fetchTrackAudio(track), fetchCoverDataUrl(track)]);
+          const [blob, coverData] = await Promise.all([fetchTrackAudio(track), captureCover(track)]);
           if (blob) {
             const toSave = { ...track };
-            if (coverData) toSave.cover = coverData;
+            if (coverData) toSave.coverData = coverData;
             if (!await dbSaveOfflineTrack(toSave, blob)) {
               if (!opts.quiet) notify("Cihaza kaydedilemedi. Depolama alanını kontrol edip tekrar dene.");
               return 'hata';
@@ -3120,7 +3096,8 @@ SOFTWARE.
       if (!isCurrent()) return;
       const local = unique([...downloads, ...playlists.flatMap(pl => pl.tracks || [])].filter(matchesQuery));
       if (navigator.onLine === false) {
-        paint(local, local.length ? '' : "Çevrimdışısın. Cihazda eşleşen parça yok.");
+        const available=local.filter(isOnDevice);
+        paint(available, available.length ? '' : "Çevrimdışısın. Cihazda eşleşen parça yok.");
         return;
       }
       paint(local, "Çevrimiçi aranıyor…");
@@ -3180,63 +3157,101 @@ SOFTWARE.
       document.getElementById('ytTabCurated').style.display = tab === 'curated' ? 'block' : 'none';
     }
 
-    // Google OAuth 2.0 Web Client (Android YouTubeAccount.kt mantığı)
-    function triggerGoogleSignIn() {
-      notify("Google hesabı bağlantısı bu sürümde etkin değil. Açık listeler için Link Yapıştır’ı kullan.");
-    }
-
-    // Link ile içe aktarma
-    async function importFromInput() {
-      const val = document.getElementById('ytPlaylistInput').value.trim();
-      if (!val) return;
-      closeModals();
-      notify("YouTube listesi taranıyor ve parçalar çekiliyor... 🔍");
-
-      let playlistId = val;
-      if (val.includes("list=")) {
-        playlistId = val.split("list=")[1].split("&")[0];
-      }
-
+    function parseYtLink(raw) {
       try {
-        const got = await fetchYtPlaylist(playlistId);
-        if (got) {
-          const importedTracks = got.tracks;
-          if (importedTracks.length > 0) {
-            const plName = got.title || "YouTube İçe Aktarılan";
-            await dbSavePlaylist(plName, importedTracks);
-            notify(`"${plName}" listesi (${importedTracks.length} parça) Kitaplığıma eklendi! 🎉`);
-            renderLibraryView();
-            return;
-          }
-        }
-      } catch(e) {
-        console.warn("Playlist import error:", e);
+        const u=new URL(raw);
+        if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.port||
+           !['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be'].includes(u.hostname))return null;
+        const p=u.pathname.split('/').filter(Boolean);
+        const v=u.hostname==='youtu.be'?p[0]:p[0]==='watch'?u.searchParams.get('v'):['shorts','live','embed'].includes(p[0])?p[1]:'';
+        if(/^[A-Za-z0-9_-]{11}$/.test(v||''))return {kind:'video',id:v};
+        const list=u.searchParams.get('list');
+        if(['LL','LM','WL'].includes(list))return {kind:'private',id:list};
+        if(/^[A-Za-z0-9_-]{8,100}$/.test(list||''))return {kind:'playlist',id:list};
+      }catch{}
+      return null;
+    }
+    function ytMetadataTrack(v) {
+      const sec=Number.isFinite(v.lengthSeconds)&&v.lengthSeconds>=0?v.lengthSeconds:0,id=v.videoId;
+      return registerTrack({id,title:v.title,artist:v.author||'YouTube',duration:timeFormat(sec),durationSec:sec,
+        cover:'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg',src:buildStreamUrl(id)});
+    }
+    let ytImportRunning=false;
+    async function importFromInput() {
+      if(ytImportRunning)return;
+      const input=document.getElementById('ytPlaylistInput'),status=document.getElementById('ytImportStatus'),button=document.getElementById('ytImportButton');
+      if(isOffline()){status.textContent='Aktarmak için internet bağlantısı gerekiyor.';return;}
+      const parts=input.value.trim().split(/\s+/).filter(Boolean);
+      if(!parts.length){status.textContent='Bir YouTube veya YouTube Music bağlantısı yapıştır.';return;}
+      if(parts.length>12){status.textContent='Bir seferde en fazla 12 bağlantı aktarabilirsin.';return;}
+      const links=[],seen=new Set();let invalid=0,privateLinks=0,duplicate=0;
+      for(const part of parts){
+        const link=parseYtLink(part);
+        if(!link){invalid++;continue;}
+        if(link.kind==='private'){privateLinks++;continue;}
+        const key=link.kind+':'+link.id;
+        if(seen.has(key)){duplicate++;continue;}
+        seen.add(key);links.push(link);
       }
-      notify("Liste alınamadı. Linki kontrol edip tekrar dene.");
+      if(!links.length){status.textContent=privateLinks?'Hesaba özel listeler aktarılamaz. Açık bir liste veya parça bağlantısı kullan.':'Geçerli bir YouTube bağlantısı bulunamadı.';return;}
+      ytImportRunning=true;button.disabled=true;input.disabled=true;
+      const collected=new Map();let title=links.length===1?'':'YouTube · '+links.length+' bağlantı',failed=0,partial=0,added=0;
+      try {
+        const host=await getWorkingInstance();
+        for(const [i,link] of links.entries()){
+          if(isOffline()){failed+=links.length-i;break;}
+          status.textContent=(i+1)+' / '+links.length+' bağlantı okunuyor…';
+          try{
+            let result;
+            if(link.kind==='playlist'){
+              result=await fetchYtPlaylist(link.id,host);
+              if(!result?.tracks.length){failed++;continue;}
+              if(!title)title=result.title||'YouTube listesi';
+            }else{
+              const r=await fetch(host+'/api/v1/videos/'+encodeURIComponent(link.id)+'?fields=videoId,title,author,lengthSeconds',{signal:AbortSignal.timeout(6500)});
+              if(!r.ok){failed++;continue;}
+              const v=await r.json();
+              if(!v?.title||(v.videoId&&v.videoId!==link.id)){failed++;continue;}
+              const song=ytMetadataTrack({...v,videoId:link.id});
+              if(!title)title='YouTube · '+song.title;
+              result={tracks:[song]};
+            }
+            if(result.partial)partial++;
+            for(const song of result.tracks){if(collected.has(song.id))duplicate++;else collected.set(song.id,song);}
+          }catch{failed++;}
+        }
+        if(!collected.size){status.textContent=isOffline()?'Bağlantı kesildi; hiçbir parça kaydedilmedi.':'Bağlantılardan parça alınamadı. Bunların açık olduğunu kontrol et.';return;}
+        const old=(await dbGetAllPlaylists()).find(x=>x.name===title);
+        const merged=new Map((old?.tracks||[]).map(x=>[x.id,x]));
+        for(const [id,t] of collected){if(!merged.has(id))added++;merged.set(id,t);}
+        if(!await dbSavePlaylist(title,[...merged.values()])){status.textContent='Kitaplığa kaydedilemedi. Depolama alanını kontrol et.';return;}
+        const notes=[invalid?invalid+' geçersiz':'',privateLinks?privateLinks+' hesap listesi':'',failed?failed+' alınamadı':'',partial?partial+' liste kısmen aktarıldı':'',duplicate?duplicate+' tekrar atlandı':''].filter(Boolean);
+        const msg='"'+title+'" listesi ('+collected.size+' parça) Kitaplığıma eklendi! '+added+' yeni parça.'+(notes.length?' '+notes.join(' · ')+'.':'');
+        status.textContent='';closeModals();notify(msg);
+        document.getElementById('currentViewPlaylistTitle').textContent=title;switchNavTab('tabLibrary');
+      }catch{status.textContent='Aktarım tamamlanamadı. Daha sonra tekrar dene.';}
+      finally{ytImportRunning=false;button.disabled=false;input.disabled=false;}
+    }
+    async function fetchYtPlaylist(playlistId,selectedHost) {
+      if(isOffline())return null;
+      const host=selectedHost||await getWorkingInstance(), rows=new Map();let title=null,total=null,partial=false;
+      for(let page=1;page<=20;page++){
+        if(isOffline()){partial=true;break;}
+        try{
+          const r=await fetch(host+'/api/v1/playlists/'+encodeURIComponent(playlistId)+'?page='+page,{signal:AbortSignal.timeout(15000)});
+          if(!r.ok){if(page===1)return null;partial=true;break;}
+          const data=await r.json();title=title||data.title;
+          if(Number.isFinite(data.videoCount)&&data.videoCount>0)total=data.videoCount;
+          const vids=(Array.isArray(data.videos)?data.videos:[]).filter(v=>v?.title&&isRealYtId(v.videoId)),before=rows.size;
+          for(const v of vids)if(!rows.has(v.videoId))rows.set(v.videoId,v);
+          if(total!==null&&rows.size>=total)break;
+          if(!vids.length||rows.size===before){partial=total!==null&&rows.size<total;break;}
+          if(page===20)partial=total===null||rows.size<total;
+        }catch{if(page===1)return null;partial=true;break;}
+      }
+      return {title,tracks:[...rows.values()].map(ytMetadataTrack),partial};
     }
 
-    // Çalışan Invidious sunucusuyla YouTube listesini çek (tekrarlar ayıklanır)
-    async function fetchYtPlaylist(playlistId) {
-      const inst = await getWorkingInstance();
-      const all = []; let title = null;
-      for (let page = 1; page <= 20; page++) {
-        const res = await fetch(`${inst}/api/v1/playlists/${encodeURIComponent(playlistId)}?page=${page}`, { signal: AbortSignal.timeout(15000) });
-        if (!res.ok) { if (page === 1) return null; break; }
-        const data = await res.json();
-        title = title || data.title;
-        const vids = (data.videos || []).filter(v => v && v.videoId);
-        const before = all.length;
-        vids.forEach(v => { if (!all.some(a => a.videoId === v.videoId)) all.push(v); });
-        if (all.length === before || all.length >= (data.videoCount || 0)) break;
-      }
-      const tracks = all.map(v => registerTrack({
-        id: v.videoId, title: v.title, artist: v.author, duration: timeFormat(v.lengthSeconds),
-        durationSec: v.lengthSeconds, cover: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-        src: buildStreamUrl(v.videoId), glow: "rgba(139, 92, 246, 0.4)"
-      }));
-      dbg('LİSTE', `${playlistId} → "${title}" ${tracks.length} parça`);
-      return { title, tracks };
-    }
 
     // Kullanıcının favori YouTube Music listesi (canlı çekilir, Kitaplık'a kaydedilir)
     const FAV_YT_PLAYLIST_ID = 'PLGEtBRPth_WI';
@@ -3247,13 +3262,14 @@ SOFTWARE.
       if (s) s.textContent = count != null ? `YouTube Music · ${count} parça` : 'YouTube Music';
     }
     async function syncFavYtPlaylist() {
+      if(isOffline())return (await dbGetAllPlaylists()).some(p=>p.name===favYtName)?favYtName:null;
       try {
         const got = await fetchYtPlaylist(FAV_YT_PLAYLIST_ID);
         if (got && got.tracks.length) {
           const name = got.title || 'Favori Listem';
           if (favYtName && favYtName !== name) { /* başlık değiştiyse eskisini yeni adla sakla */ }
           favYtName = name; localStorage.setItem('favYtName', name);
-          await dbSavePlaylist(name, got.tracks);
+          if(!await dbSavePlaylist(name,got.tracks))return null;
           paintFavYtCard(name, got.tracks.length);
           return name;
         }
@@ -3292,26 +3308,26 @@ SOFTWARE.
     async function downloadAllCurrent() {
       if (dlAllRunning) { notify('Toplu indirme zaten sürüyor'); return; }
       const name = dlAllTarget; if (!name) return;
+      if(isOffline()){notify("Toplu indirmek için internet bağlantısı gerekiyor.");return;}
+      dlAllRunning=true;
       const seen = new Set();
       const tracks = (await getTracksForTarget(name)).filter(t => { const k = cleanVideoId(t.id); if (!isRealYtId(k) || seen.has(k)) return false; seen.add(k); return true; });
       const st = document.getElementById('dlAllStatus');
       const total = tracks.length; let done = 0, ok = 0, skip = 0, fail = 0;
-      if (!total) { notify('Bu listede indirilecek YouTube şarkısı yok'); return; }
-      dlAllRunning = true; st.style.display = '';
+      if (!total) {dlAllRunning=false;notify('Bu listede indirilecek YouTube şarkısı yok');return;}
+      st.style.display='';
       const paint = () => { st.textContent = `${done}/${total} indirildi` + (skip ? ` · ${skip} zaten vardı` : '') + (fail ? ` · ${fail} başarısız` : ''); };
-      for (const t of tracks) done += (downloadedTrackIds.has(cleanVideoId(t.id)) ? 1 : 0);
-      paint();
-      dbg('TOPLU', `başladı "${name}" ${total} parça`);
-      done = 0;
-      for (const t of tracks) {
-        const r = await triggerDownload(t.id, t, { quiet: true });
-        if (r === 'ok') ok++; else if (r === 'var') skip++; else fail++;
-        done = ok + skip;
-        paint();
-      }
-      dbg('TOPLU', `bitti "${name}": yeni=${ok} atlandı=${skip} başarısız=${fail}`);
-      notify(`Toplu indirme bitti: ${ok} yeni, ${skip} zaten vardı${fail ? ', ' + fail + ' başarısız' : ''}`);
-      dlAllRunning = false;
+      let waiting=0;
+      try {
+        for(let i=0;i<tracks.length;i++){
+          const t=tracks[i];if(isOffline()){waiting=tracks.length-i;break;}
+          let r;try{r=await triggerDownload(t.id,t,{quiet:true});}catch{r='hata';}
+          if(r==='çevrimdışı'){waiting=tracks.length-i;break;}
+          if(r==='ok')ok++;else if(r==='var')skip++;else fail++;done=ok+skip;paint();
+        }
+        notify('Toplu indirme: '+ok+' yeni, '+skip+' zaten vardı'+(fail?', '+fail+' başarısız':'')+(waiting?', bağlantı kesildi: '+waiting+' bekliyor':''));
+      }finally{dlAllRunning=false;}
+
       if (dlAllTarget === name) openCustomPlaylistOrFav(name);
     }
     function openCustomPlaylistOrFav(name) { if (name === '__fav__') openPlaylistView('Favoriler'); else openCustomPlaylist(name); }
@@ -3345,7 +3361,7 @@ SOFTWARE.
         ];
       }
 
-      await dbSavePlaylist(title, tracks);
+      if(!await dbSavePlaylist(title,tracks)){notify("Liste kaydedilemedi.");return;}
       notify(`"${title}" Kitaplığıma eklendi! 🎉`);
       renderLibraryView();
     }
@@ -3354,7 +3370,8 @@ SOFTWARE.
       const name = document.getElementById('newListNameInput').value.trim();
       if (!name) return;
       closeModals();
-      dbSavePlaylist(name, []).then(() => {
+      dbSavePlaylist(name, []).then(saved => {
+        if(!saved){notify("Liste kaydedilemedi.");return;}
         notify(`"${name}" listesi oluşturuldu.`);
         renderLibraryView();
       });
