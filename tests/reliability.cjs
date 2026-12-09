@@ -7,7 +7,7 @@ const file=(name,tone)=>({name,mimeType:'audio/wav',buffer:wav(tone)});
 const a=file('Test - Ton A.wav',330),b=file('Test - Ton B.wav',440);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.wav':'audio/wav'};
 const server=http.createServer((req,res)=>{
-  try{let x=new URL(req.url,'http://localhost').pathname;if(x==='/')x='/index.html';const f=path.resolve(root,'.'+x);if(!f.startsWith(root+path.sep))throw Error('Outside test checkout');
+  try{let x=new URL(req.url,'http://localhost').pathname;if(x==='/')x='/index.html';if(x==='/__qa_deny_audio'){res.writeHead(403,{'Content-Type':'text/plain'}).end('Forbidden');return;}const f=path.resolve(root,'.'+x);if(!f.startsWith(root+path.sep))throw Error('Outside test checkout');
     const data=legacyFiles?.[path.basename(f)] ?? fs.readFileSync(f);res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);
   }catch{res.writeHead(404).end();}
 });
@@ -18,8 +18,9 @@ const head={'access-control-allow-origin':'*'};
 const result=[];
 async function test(engine,title,fn){const start=performance.now();let error;try{await fn();}catch(e){error=e.message.split('\n')[0];}const r={engine,title,ms:Math.round(performance.now()-start),pass:!error,error};result.push(r);console.log(JSON.stringify(r));}
 async function run(engine,url){
- const browser=await (engine==='Chrome'?pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined}):pw.webkit.launch({headless:true,executablePath:process.env.MUSIC_WEBKIT_PATH||undefined}));
+ const browser=await (engine==='Chrome'?pw.chromium.launch({headless:true,args:['--mute-audio'],executablePath:process.env.MUSIC_CHROME_PATH||undefined}):pw.webkit.launch({headless:true,executablePath:process.env.MUSIC_WEBKIT_PATH||undefined}));
  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,serviceWorkers:'block'});
+ await c.addInitScript(()=>document.addEventListener('play',e=>{if(e.target instanceof HTMLMediaElement)e.target.muted=true;},true));
  const p=await c.newPage();p.setDefaultTimeout(5500);
  const id='QA_T00NE_A1';let searchCalls=0,ytCalls=0,mediaCalls=0;let waitForSlowStart;
  await c.route('**/*',async r=>{
@@ -536,7 +537,10 @@ async function run(engine,url){
     await pg.route('**/companion/latest_version?*',r=>{const u=new URL(r.request().url());attempted.push(u.hostname.split('.')[0]);return r.fulfill({status:403,contentType:'text/html',body:'forbidden'});});
     await pg.route('https://www.youtube-nocookie.com/embed/**',r=>{youtubeFrames.push(r.request().url());return r.fulfill({contentType:'text/html',body:'<title>QA official embed fixture</title>'});});
     await pg.goto(url,{waitUntil:'domcontentloaded'});await wait(pg,()=>!!db);
-    await pg.evaluate(()=>{activePlaylist=[{id:'MwpMEbgC7DA',title:'Another Love',artist:'Tom Odell'}];document.getElementById('miniPlayer').style.display='flex';});
+    await pg.evaluate(useLocal=>{
+      if(useLocal)buildStreamUrl=(id,host)=>location.origin+'/__qa_deny_audio?host='+encodeURIComponent(host)+'&id='+id;
+      activePlaylist=[{id:'MwpMEbgC7DA',title:'Another Love',artist:'Tom Odell'}];document.getElementById('miniPlayer').style.display='flex';
+    },engine==='WebKit');
     await pg.locator('#miniBtnPlay').click();
     await pg.waitForFunction(()=>document.getElementById('onlinePlayerFallback').open,null,{timeout:28000});
     const dialog=pg.locator('#onlinePlayerFallback');
@@ -691,7 +695,7 @@ async function run(engine,url){
 const cp=require('node:child_process');
 let legacyFiles=null;
 async function upgrade(url){
- const browser=await pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined});
+ const browser=await pw.chromium.launch({headless:true,args:['--mute-audio'],executablePath:process.env.MUSIC_CHROME_PATH||undefined});
  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
