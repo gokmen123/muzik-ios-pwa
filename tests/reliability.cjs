@@ -72,7 +72,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.24/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.25/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -536,27 +536,55 @@ async function run(engine,url){
    try{
     await pg.route('**/companion/latest_version?*',r=>{const u=new URL(r.request().url());attempted.push(u.hostname.split('.')[0]);return r.fulfill({status:403,contentType:'text/html',body:'forbidden'});});
     await pg.route('https://www.youtube-nocookie.com/embed/**',r=>{youtubeFrames.push(r.request().url());return r.fulfill({contentType:'text/html',body:'<title>QA official embed fixture</title>'});});
+    await pg.route('https://www.youtube.com/iframe_api',r=>r.fulfill({contentType:'text/javascript',body:
+      'window.YT={Player:class{constructor(frame,options){window.qaYouTubeError=data=>options.events.onError({data});}destroy(){}}};window.onYouTubeIframeAPIReady();'}));
     await pg.goto(url,{waitUntil:'domcontentloaded'});await wait(pg,()=>!!db);
     await pg.evaluate(useLocal=>{
-      if(useLocal)buildStreamUrl=(id,host)=>location.origin+'/__qa_deny_audio?host='+encodeURIComponent(host)+'&id='+id;
-      activePlaylist=[{id:'MwpMEbgC7DA',title:'Another Love',artist:'Tom Odell'}];document.getElementById('miniPlayer').style.display='flex';
+      const original=buildStreamUrl;
+      window.qaHosts=[];
+      buildStreamUrl=(id,host)=>{
+        window.qaHosts.push(host);
+        return useLocal?location.origin+'/__qa_deny_audio?host='+encodeURIComponent(host)+'&id='+id:original(id,host);
+      };
+      const raw=buildStreamUrl('2hp7wHaWi9M',COMPANION_INSTANCES[0]);
+      window.qaHosts.length=0;
+      _finalUrlCache.set(raw,{url:location.origin+'/__qa_deny_audio?cached=1',exp:Date.now()+3600000});
+      activePlaylist=[{id:'2hp7wHaWi9M',title:'Sezen Aksu - Ne Ağlarsın',artist:'osmandipcin'}];document.getElementById('miniPlayer').style.display='flex';
     },engine==='WebKit');
     await pg.locator('#miniBtnPlay').click();
     await pg.waitForFunction(()=>document.getElementById('onlinePlayerFallback').open,null,{timeout:28000});
     const dialog=pg.locator('#onlinePlayerFallback');
-    assert.equal(await dialog.locator('h2').textContent(),'Another Love');
-    assert.equal(await dialog.locator('iframe').getAttribute('src'),'https://www.youtube-nocookie.com/embed/MwpMEbgC7DA?playsinline=1');
-    assert.equal(await dialog.locator('a').getAttribute('href'),'https://www.youtube.com/watch?v=MwpMEbgC7DA');
+    assert.deepEqual(await pg.evaluate(()=>window.qaHosts.map(host=>new URL(host).hostname.split('.')[0])),['yt-comp1','yt-comp1','yt-comp3','yt-comp2']);
+    assert.equal(await dialog.locator('h2').textContent(),'Sezen Aksu - Ne Ağlarsın');
+    const frameUrl=new URL(await dialog.locator('iframe').getAttribute('src'));
+    assert.equal(frameUrl.origin+frameUrl.pathname,'https://www.youtube-nocookie.com/embed/2hp7wHaWi9M');
+    assert.equal(frameUrl.searchParams.get('origin'),url);
+    assert.equal(frameUrl.searchParams.get('enablejsapi'),'1');
+    assert.equal(await dialog.locator('#officialPlayerLink').getAttribute('href'),'https://www.youtube.com/watch?v=2hp7wHaWi9M');
+    assert.equal(await dialog.locator('#officialPlayerAlternate').getAttribute('href'),'https://www.youtube.com/watch?v=Kw0rdy_Nqdk');
+    for(const [width,height] of [[320,568],[390,844],[430,932],[667,375],[900,900]]){
+      await pg.setViewportSize({width,height});
+      await pg.waitForFunction(()=>{
+        const d=document.getElementById('onlinePlayerFallback'),r=d.getBoundingClientRect();
+        return Math.abs((r.left+r.right)/2-innerWidth/2)<2&&Math.abs((r.top+r.bottom)/2-innerHeight/2)<2&&r.left>=13&&r.top>=12;
+      },null,{timeout:2500});
+      await pg.locator('#officialPlayerLink').scrollIntoViewIfNeeded();
+    }
+    await wait(pg,()=>typeof window.qaYouTubeError==='function');
+    await pg.evaluate(()=>window.qaYouTubeError(150));
+    assert.match(await dialog.locator('p').textContent(),/başka sitelerde oynatılamıyor/);
+    assert.equal(await dialog.locator('iframe').count(),0);
+    assert.ok(await dialog.locator('#officialPlayerLink').isVisible());
     if(engine==='Chrome')assert.deepEqual([...new Set(attempted)],['yt-comp1','yt-comp3','yt-comp2']);
     await pg.locator('#closeOnlinePlayer').click();assert.equal(await dialog.locator('iframe').count(),0);
-    await pg.evaluate(()=>playTrackAt(0,[{id:'local-without-video-id',artist:'Tom Odell',title:'Another Love'}]));
-    assert.match(await dialog.locator('a').getAttribute('href'),/search_query=Tom%20Odell%20Another%20Love$/);
+    await pg.evaluate(()=>playTrackAt(0,[{id:'local-without-video-id',artist:'osmandipcin',title:'Sezen Aksu - Ne Ağlarsın'}]));
+    assert.match(await dialog.locator('#officialPlayerLink').getAttribute('href'),/search_query=osmandipcin%20Sezen%20Aksu%20-%20Ne%20A%C4%9Flars%C4%B1n$/);
     assert.equal(await dialog.locator('iframe').count(),0);
     await pg.locator('#closeOnlinePlayer').click();
     await c.setOffline(true);
     try {
      const before=attempted.length,frames=youtubeFrames.length;
-     await pg.evaluate(()=>playTrackAt(0,[{id:'MwpMEbgC7DA',title:'Another Love'}]));
+     await pg.evaluate(()=>playTrackAt(0,[{id:'2hp7wHaWi9M',title:'Sezen Aksu - Ne Ağlarsın'}]));
      assert.ok(!await dialog.evaluate(x=>x.open));
      assert.equal(attempted.length,before);assert.equal(youtubeFrames.length,frames);
     }finally{await c.setOffline(false);}
@@ -805,7 +833,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.24: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.25: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -818,13 +846,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v35')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v35');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.24 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v36')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v36');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.25 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.24/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.25/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

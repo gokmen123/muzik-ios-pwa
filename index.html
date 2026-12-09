@@ -969,14 +969,30 @@
     .online-catalog a { color:inherit; text-decoration:underline; }
     .online-catalog a,.online-catalog button { padding:6px 0; }
     .online-catalog button { color:inherit; text-decoration:underline; background:transparent; border:0; }
-    .online-player-fallback { width:min(530px,calc(100% - 28px)); max-height:calc(100% - 40px); overflow:auto; box-sizing:border-box; padding:16px; border:1px solid var(--text-sub,#64748b); border-radius:16px; color:var(--text-main,#162238); background:var(--bg,#fff); }
+    .online-player-fallback { position:fixed; inset:0; margin:auto; width:min(530px,calc(100% - 28px));
+      height:fit-content; max-height:calc(100vh - 48px);
+      width:min(530px,calc(100% - 2 * max(14px,env(safe-area-inset-left),env(safe-area-inset-right))));
+      max-height:calc(100dvh - 2 * max(14px,env(safe-area-inset-top),env(safe-area-inset-bottom)));
+      overflow:auto; overscroll-behavior:contain; box-sizing:border-box; padding:clamp(12px,4vw,20px);
+      border:1px solid var(--card-border,#d8dee8); border-radius:22px; color:var(--text-main,#162238);
+      background:var(--surface,#fff); box-shadow:0 16px 55px rgba(10,18,35,.32); }
     .online-player-fallback::backdrop { background:rgba(0,0,0,.65); }
+    .online-player-fallback[open] { animation:remove-dialog-in 180ms cubic-bezier(.2,.8,.25,1) both; }
+    @media (prefers-reduced-motion:reduce) { .online-player-fallback[open] { animation:none; } }
+    :root[data-motion="off"] .online-player-fallback[open] { animation:none; }
     .online-player-fallback > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .online-player-fallback h2 { font-size:18px; margin:0; }
-    .online-player-fallback button { padding:10px; color:inherit; background:transparent; border:1px solid currentColor; border-radius:8px; }
-    .online-player-fallback p { margin:10px 0; line-height:1.45; font-size:14px; }
-    .online-player-fallback iframe { display:block; width:100%; height:max(200px, min(52vw, 290px)); border:0; border-radius:10px; background:#111; }
-    .online-player-fallback a { display:inline-block; color:inherit; text-decoration:underline; padding:12px 0 4px; }
+    .online-player-fallback h2 { font-size:18px; margin:0; overflow-wrap:anywhere; }
+    .online-player-fallback h2:focus { outline:none; }
+    .online-player-fallback button,.online-player-fallback a { min-height:44px; padding:8px 12px; box-sizing:border-box;
+      border:0; border-radius:10px; font:inherit; font-size:14px; font-weight:650; cursor:pointer;
+      color:inherit; background:var(--surface-muted,#e7ebf3); }
+    .online-player-fallback p { margin:12px 0; line-height:1.45; font-size:14px; }
+    .online-player-fallback iframe { display:block; width:100%; aspect-ratio:16/9; min-height:200px;
+      border:0; border-radius:12px; background:#111; }
+    .online-player-fallback nav { display:flex; flex-wrap:wrap; gap:8px; }
+    .online-player-fallback a { display:inline-flex; align-items:center; text-decoration:underline; }
+    .online-player-fallback a[hidden] { display:none; }
+    #officialPlayerFrame:not(:empty) { margin-bottom:12px; }
     .track-item,.track-item img,.track-sheet,.track-sheet :not(input) { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
     .track-item { touch-action:pan-y; }
     :root:is([data-layout="gallery"],[data-layout="flow"]) #homeFeedList .track-actions-box [data-dl] { display:none; }
@@ -1034,8 +1050,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.24">
-  <script src="appearance.js?v=0.7.24"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.25">
+  <script src="appearance.js?v=0.7.25"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1213,7 +1229,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.24 iOS">v0.7.24 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.25 iOS">v0.7.25 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1524,10 +1540,13 @@ SOFTWARE.
 
 
   <dialog id="onlinePlayerFallback" class="online-player-fallback" aria-labelledby="onlinePlayerTitle" aria-describedby="onlinePlayerText">
-    <header><h2 id="onlinePlayerTitle">Çevrimiçi oynatma</h2><button type="button" id="closeOnlinePlayer">Kapat</button></header>
-    <p id="onlinePlayerText"></p>
+    <header><h2 id="onlinePlayerTitle" tabindex="-1" autofocus>Çevrimiçi oynatma</h2><button type="button" id="closeOnlinePlayer">Kapat</button></header>
+    <p id="onlinePlayerText" aria-live="polite"></p>
     <div id="officialPlayerFrame"></div>
-    <a id="officialPlayerLink" target="_blank" rel="noopener">YouTube’da aç</a>
+    <nav aria-label="YouTube bağlantıları">
+      <a id="officialPlayerLink" target="_blank" rel="noopener">YouTube’da aç</a>
+      <a id="officialPlayerAlternate" target="_blank" rel="noopener" hidden></a>
+    </nav>
   </dialog>
   <dialog id="removeDownloadDialog" aria-labelledby="removeDownloadTitle" aria-describedby="removeDownloadText">
     <span class="remove-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg></span>
@@ -1547,7 +1566,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.24';
+    const APP_VERSION = '0.7.25';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2256,43 +2275,100 @@ SOFTWARE.
       } catch {}
     }
 
+    let officialPlayer=null;
+    function clearOfficialPlayer() {
+      try { officialPlayer?.destroy(); } catch {}
+      officialPlayer=null;
+      document.getElementById('officialPlayerFrame').replaceChildren();
+    }
+
     function closeOnlineFallback() {
       const dialog=document.getElementById('onlinePlayerFallback');
-      document.getElementById('officialPlayerFrame').replaceChildren();
+      clearOfficialPlayer();
       if (dialog.open) dialog.close();
     }
     document.getElementById('closeOnlinePlayer').addEventListener('click',closeOnlineFallback);
     document.getElementById('onlinePlayerFallback').addEventListener('close',()=>{
-      if (!document.getElementById('onlinePlayerFallback').open)
-        document.getElementById('officialPlayerFrame').replaceChildren();
+      if (!document.getElementById('onlinePlayerFallback').open) clearOfficialPlayer();
     });
     window.addEventListener('offline',closeOnlineFallback);
+
+    // Load YouTube's official API only when the fallback is used. The links work even if this script is blocked.
+    let officialApiPending;
+    function loadOfficialPlayerApi() {
+      if (window.YT?.Player) return Promise.resolve(window.YT);
+      if (officialApiPending) return officialApiPending;
+      officialApiPending=new Promise(resolve=>{
+        const script=document.createElement('script');
+        script.src='https://www.youtube.com/iframe_api';
+        let done=false;
+        const finish=api=>{
+          if(done)return;
+          done=true;
+          clearTimeout(timer);
+          if(window.onYouTubeIframeAPIReady===ready)delete window.onYouTubeIframeAPIReady;
+          if(!api){script.remove();officialApiPending=null;}
+          resolve(api);
+        };
+        const ready=()=>finish(window.YT?.Player?window.YT:null);
+        const timer=setTimeout(()=>finish(null),5000);
+        window.onYouTubeIframeAPIReady=ready;
+        script.onerror=()=>finish(null);
+        document.head.append(script);
+      });
+      return officialApiPending;
+    }
 
     function showOnlineFallback(track) {
       if(isOffline())return false;
       const key=youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl);
-      const query=[track.artist,track.title].filter(Boolean).join(' ').trim();
+      const query=(key ? [track.title] : [track.artist,track.title]).filter(Boolean).join(' ').trim();
       if (!key&&!query) return false;
       const dialog=document.getElementById('onlinePlayerFallback');
       const frameSlot=document.getElementById('officialPlayerFrame');
       const link=document.getElementById('officialPlayerLink');
-      document.getElementById('onlinePlayerTitle').textContent=track.title||'Çevrimiçi oynatma';
-      document.getElementById('onlinePlayerText').textContent=key
-        ? 'Ses kaynağı bu parçayı açamadı. Aşağıdaki YouTube oynatıcısında Oynat’a dokun. Açılmazsa bağlantıyı kullan.'
-        : 'Bu kaydın video bağlantısı yok. Parçayı adı ve sanatçısıyla YouTube’da bulabilirsin.';
-      frameSlot.replaceChildren();
+      const alternate=document.getElementById('officialPlayerAlternate');
+      const title=document.getElementById('onlinePlayerTitle');
+      const status=document.getElementById('onlinePlayerText');
+      const searchUrl='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+      title.textContent=track.title||'Çevrimiçi oynatma';
+      clearOfficialPlayer();
+      alternate.hidden=true;
       if(key){
+        status.textContent='Uygulamanın ses kaynağı yanıt vermedi. Aşağıdaki YouTube oynatıcısını deneyebilirsin.';
         link.href='https://www.youtube.com/watch?v='+encodeURIComponent(key);
         link.textContent='YouTube’da aç';
+        if(query) {
+          alternate.hidden=false;
+          alternate.href=key==='2hp7wHaWi9M' ? 'https://www.youtube.com/watch?v=Kw0rdy_Nqdk' : searchUrl;
+          alternate.textContent=key==='2hp7wHaWi9M' ? 'Sanatçının kanalındaki kayıt' : 'Başka kayıt ara';
+        }
         const frame=document.createElement('iframe');
-        frame.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(key)+'?playsinline=1';
-        frame.title=(track.title||'Parça')+' – YouTube oynatıcısı';
+        frame.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(key)
+          +'?playsinline=1&enablejsapi=1&origin='+encodeURIComponent(location.origin);
+        frame.title=(track.title||'Parça')+' - YouTube oynatıcısı';
         frame.allow='encrypted-media; fullscreen; picture-in-picture';
         frame.allowFullscreen=true;
         frame.referrerPolicy='strict-origin-when-cross-origin';
         frameSlot.append(frame);
+        loadOfficialPlayerApi().then(api=>{
+          if(!api||!dialog.open||!frameSlot.contains(frame))return;
+          try {
+            officialPlayer=new api.Player(frame,{events:{onError:({data})=>{
+              if(!dialog.open||!frameSlot.contains(frame))return;
+              dbg('YOUTUBE','Resmî oynatıcı hata kodu: '+data);
+              status.textContent=data===101||data===150
+                ? 'Bu video başka sitelerde oynatılamıyor. YouTube’da açabilir veya başka bir kayıt deneyebilirsin.'
+                : data===100
+                  ? 'Bu video artık erişilebilir değil. Başka bir kayıt deneyebilirsin.'
+                  : 'YouTube oynatıcısı bu videoyu burada açamadı. Aşağıdaki bağlantıları kullanabilirsin.';
+              clearOfficialPlayer();
+            }}});
+          } catch {}
+        });
       }else{
-        link.href='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+        status.textContent='Bu kaydın video bağlantısı yok. Parçayı YouTube’da arayabilirsin.';
+        link.href=searchUrl;
         link.textContent='YouTube’da ara';
       }
       if(!dialog.open)dialog.showModal();
@@ -2379,7 +2455,11 @@ SOFTWARE.
       const cached=_finalUrlCache.get(raw);
       const url=cached&&cached.exp-Date.now()>10*60*1000?cached.url:raw;
       _doPlay(url,track,seq,resumeAt,position=>{
-        if (url!==raw) _finalUrlCache.delete(raw);
+        if (url!==raw) {
+          _finalUrlCache.delete(raw);
+          playStream(track,seq,position,attempt);
+          return;
+        }
         dbg('YEDEK', key+' diğer ses sunucusuna geçiliyor ('+(attempt+1)+')');
         playStream(track,seq,position,attempt+1);
       });
