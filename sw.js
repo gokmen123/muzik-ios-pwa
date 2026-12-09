@@ -1,11 +1,15 @@
-const RELEASE = '0.7.28';
-const CACHE_NAME = 'muzik-pwa-v39';
+const RELEASE = '0.7.29';
+const CACHE_NAME = 'muzik-pwa-v40';
 const SHELL = './index.html';
-const ASSETS_TO_CACHE = [
-  './appearance.css?v=0.7.28',
-  './appearance.js?v=0.7.28',
-  './manifest.json',
+const CORE_ASSETS = [
+  './appearance.css?v=0.7.29',
+  './appearance.js?v=0.7.29',
+  './manifest.json'
+];
+const ARTWORK = [
   './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './icons/cover1.jpg',
   './icons/cover2.jpg',
   './icons/cover3.jpg',
@@ -23,7 +27,7 @@ self.addEventListener('install', (event) => {
       throw new Error('App shell release does not match service worker');
     }
     const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(ASSETS_TO_CACHE.map(url => new Request(url, { cache: 'reload' })));
+    await cache.addAll(CORE_ASSETS.map(url => new Request(url, { cache: 'reload' })));
     await cache.put(SHELL, response);
     await self.skipWaiting();
   })());
@@ -106,16 +110,22 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.headers.get('range')) return;
 
   const isShell = request.mode === 'navigate' &&
-    (url.pathname === scope.pathname || url.pathname === new URL(SHELL, scope).pathname);
+    (url.pathname === scope.pathname || url.pathname === new URL(SHELL, scope).pathname || url.pathname + '/' === scope.pathname);
   if (isShell) {
     event.respondWith((async () => {
+      // WebKit may not fail a disconnected navigation promptly. Keep the
+      // installed release usable even if the network is hanging, not just down.
+      const controller = new AbortController();
+      let timer;
       try {
-        const response = await fetch(request);
-        if (response.ok) return response;
-      } catch {}
-      // Use the HTML installed with this worker, never another release's cache.
+        const response = await Promise.race([
+          fetch(request, { signal: controller.signal }),
+          new Promise(resolve => { timer = setTimeout(() => { resolve(null); controller.abort(); }, 1400); })
+        ]);
+        if (response?.ok) return response;
+      } catch {} finally { clearTimeout(timer); }
       const offline = await (await caches.open(CACHE_NAME)).match(SHELL);
-      return offline || new Response('Çevrimdışı. Uygulamayı ilk kez internet bağlantısıyla aç.', {
+      return offline || new Response('\u00c7evrimd\u0131\u015f\u0131. Uygulamay\u0131 ilk kez internet ba\u011flant\u0131s\u0131yla a\u00e7.', {
         status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
       });
     })());
@@ -124,10 +134,24 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cached = await (await caches.open(CACHE_NAME)).match(request);
-    return cached || fetch(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && ARTWORK.some(asset => new URL(asset, scope).href === url.href)) {
+      try { await (await caches.open(CACHE_NAME)).put(request, response.clone()); } catch {}
+    }
+    return response;
   })());
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'version' && event.source) event.source.postMessage({ sw: CACHE_NAME, localAudioRange:true });
+  if (event.data !== 'version' || !event.source) return;
+  event.waitUntil((async () => {
+    let offlineReady = false;
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      const entries = await Promise.all([SHELL, ...CORE_ASSETS].map(asset => cache.match(asset)));
+      offlineReady = entries.every(Boolean);
+    } catch {}
+    event.source.postMessage({ sw: CACHE_NAME, localAudioRange:true, release:RELEASE, offlineReady });
+  })());
 });

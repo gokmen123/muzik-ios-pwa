@@ -6,6 +6,13 @@
   <script>
     // Older iOS can render this notice even when it cannot run the app's newer JavaScript.
     (function () {
+      // Start preparing the offline app before any remote image or the load event.
+      if ('serviceWorker' in navigator) {
+        try {
+          window.muzikWorkerRegistration = navigator.serviceWorker.register('./sw.js');
+          window.muzikWorkerRegistration.catch(function () {});
+        } catch (error) { console.warn('Offline setup:', error); }
+      }
       var isiOS=/iPhone|iPad|iPod/.test(navigator.userAgent), hasDialog=!!(window.HTMLDialogElement&&window.HTMLDialogElement.prototype.showModal);
       if(isiOS&&!hasDialog)document.documentElement.classList.add('legacy-ios');
       if(window.AbortController&&window.AbortSignal&&typeof AbortSignal.timeout!=='function'){
@@ -19,6 +26,7 @@
   </script>
   <style>
     #legacyIosNote {display:none}
+    #offlineStartStatus:not([hidden]) {display:block;padding:4px 0;color:var(--text-sub);font-size:11px}
     .legacy-ios #legacyIosNote {display:block;box-sizing:border-box;padding:12px 14px;margin:12px;border-radius:10px;
       color:#302139;background:#fff3ce;border:1px solid #d09f30;font:600 14px/1.45 system-ui,sans-serif}
   </style>
@@ -1110,8 +1118,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.28">
-  <script src="appearance.js?v=0.7.28"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.29">
+  <script src="appearance.js?v=0.7.29"></script>
 </head>
 <body>
   <p id="legacyIosNote" role="status">Bu iOS sürümü uygulamanın bazı özelliklerini desteklemiyor. Bu cihaz için varsa iOS güncellemesini yükle.</p>
@@ -1312,7 +1320,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.28 iOS">v0.7.28 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.29 iOS">v0.7.29 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1660,7 +1668,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.28';
+    const APP_VERSION = '0.7.29';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -4702,29 +4710,40 @@ SOFTWARE.
       console.warn("DB setup error (fallback active):", err);
     });
 
-    // Service Worker v6
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').then(reg => {
-          dbg('SW', `kayıtlı, kontrol: ${navigator.serviceWorker.controller ? 'var' : 'yok'}`);
-          reg.addEventListener('updatefound', () => {
-            dbg('SW', 'yeni sürüm bulundu, kuruluyor');
-            const w = reg.installing; if (w) w.addEventListener('statechange', () => dbg('SW', 'durum: ' + w.state));
-          });
-        }).catch(err => console.warn('SW kayıt hatası', err));
-        const pingController=()=>navigator.serviceWorker.controller?.postMessage('version');
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-          localRangeController=null;
-          pingController();
-          dbg('SW','yeni sürüm devreye girdi');
-        });
-        navigator.serviceWorker.addEventListener('message',e=>{
-          if (e.data?.localAudioRange===true&&e.source===navigator.serviceWorker.controller) localRangeController=e.source;
-          dbg('SW','mesaj: '+JSON.stringify(e.data));
-        });
+    if (navigator.serviceWorker) {
+      const offlineStatus=document.getElementById('offlineStartStatus');
+      let offlineCheck=null;
+      function setOfflineStartStatus(state,text) {
+        offlineStatus.dataset.state=state;
+        offlineStatus.textContent=text;
+        offlineStatus.hidden=false;
+      }
+      setOfflineStartStatus('preparing','Çevrimdışı açılış hazırlanıyor…');
+      function offlineNotReady() {
+        setOfflineStartStatus('pending','Çevrimdışı açılış hazır değil. Bağlantıyla tekrar aç.');
+      }
+      function pingController() {
+        clearTimeout(offlineCheck);
+        navigator.serviceWorker.controller?.postMessage('version');
+        offlineCheck=setTimeout(offlineNotReady,12000);
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        localRangeController=null;
         pingController();
-        navigator.serviceWorker.ready.then(pingController);
       });
+      navigator.serviceWorker.addEventListener('message',e=>{
+        if(e.source!==navigator.serviceWorker.controller)return;
+        if(e.data?.localAudioRange===true) localRangeController=e.source;
+        if(e.data?.offlineReady===true && e.data?.release===APP_VERSION){
+          clearTimeout(offlineCheck);
+          setOfflineStartStatus('ready','Çevrimdışı açılış hazır');
+        }
+        dbg('SW','mesaj: '+JSON.stringify(e.data));
+      });
+      window.muzikWorkerRegistration?.catch(err=>{clearTimeout(offlineCheck);offlineNotReady();console.warn('SW setup:',err);});
+      window.addEventListener('pageshow',pingController);
+      window.addEventListener('online',pingController);
+      pingController();
     }
   </script>
   <div id="dbgPanel" style="display:none;position:fixed;inset:0;z-index:99999;background:var(--bg);color:var(--text-main);flex-direction:column;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px;font-size:12px">
