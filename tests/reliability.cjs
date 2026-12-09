@@ -72,7 +72,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.23/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.24/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -711,6 +711,43 @@ async function run(engine,url){
      assert.equal(await pg.evaluate(async()=>(await dbGetAllPlaylists()).find(x=>x.name==='Korunan QA').tracks.length),1);
    }finally{await pg.close();}
  });
+ await test(engine,'Parça menüsü güvenli alanın üstünde, silme onayı ekranın ortasında',async()=>{
+   const pg=await c.newPage();
+   try{
+     await pg.goto(url,{waitUntil:'domcontentloaded'});await wait(pg,()=>!!db);
+     await pg.evaluate(async bytes=>{
+       const item={id:'QA_UISTY024',title:'Katy Perry - Dark Horse ft. Juicy J',artist:'Katy Perry',cover:'icons/cover2.jpg'};
+       await dbSaveOfflineTrack(item,new Blob([new Uint8Array(bytes)],{type:'audio/wav'}));
+       await refreshDownloadedIds();
+     },[...a.buffer]);
+     await tab(pg,'tabDownloads');
+     const row=pg.locator('#offlineDownloadsList [data-track-id="QA_UISTY024"]');
+     const sheet=pg.locator('#trackActionsSheet'),remove=pg.locator('#removeDownloadDialog');
+     for(const width of [320,390,430]){
+       await pg.setViewportSize({width,height:844});
+       await row.locator('.track-menu-trigger').click();
+       await sheet.waitFor({state:'visible'});
+       await sheet.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+       const geom=await sheet.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {left:r.left,bottom:r.bottom,innerHeight,radius:parseFloat(s.borderTopLeftRadius),selected:window.getSelection()?.toString(),foc:document.activeElement?.id,anim:s.animationName};});
+       assert.ok(geom.left>=10&&geom.bottom<=844&&geom.radius>=23,JSON.stringify(geom));
+       assert.equal(geom.foc,'trackSheetTitle');assert.equal(geom.selected,'');
+       assert.match(geom.anim,/track-sheet-in/);
+       if(engine==='WebKit'&&width===390&&process.env.MUSIC_SHEET_SHOTS)await pg.screenshot({path:path.join(process.env.MUSIC_SHEET_SHOTS,'Parca_Menusu_024.png'),animations:'disabled'});
+       await sheet.getByRole('button',{name:'Cihazdan sil',exact:true}).click();
+       await remove.waitFor({state:'visible'});
+       await remove.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+       const val=await remove.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,top:r.top,radius:parseFloat(s.borderTopLeftRadius),h:innerHeight,w:innerWidth,foc:document.activeElement?.id,anim:s.animationName};});
+       assert.ok(Math.abs(val.x-val.w/2)<4&&Math.abs(val.y-val.h/2)<7&&val.top>40,JSON.stringify(val));
+       assert.ok(val.radius>=23);
+       assert.equal(val.foc,'removeDownloadTitle');
+       assert.match(val.anim,/remove-dialog-in/);
+       assert.match(await remove.innerText(),/çalma listelerinde ve favorilerde kalır/);
+       if(engine==='WebKit'&&width===390&&process.env.MUSIC_SHEET_SHOTS)await pg.screenshot({path:path.join(process.env.MUSIC_SHEET_SHOTS,'Silme_Onayi_024.png'),animations:'disabled'});
+       await remove.getByRole('button',{name:'Vazgeç',exact:true}).click();
+       await remove.waitFor({state:'hidden'});
+     }
+   }finally{await pg.close();}
+ });
  await test(engine,'Normal indirme yedeği çağırmıyor; yavaş dosya ve boş bekleme yedeğe geçiyor',async()=>{
    const result=await p.evaluate(async()=>{
      const src=window.fetch, cases=['fast','trickle','no-headers','backup-fails','offline'], out=[];
@@ -768,7 +805,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.23: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.24: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -781,13 +818,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v34')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v34');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.23 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v35')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v35');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.24 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.23/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.24/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

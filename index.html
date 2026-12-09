@@ -977,31 +977,65 @@
     .online-player-fallback p { margin:10px 0; line-height:1.45; font-size:14px; }
     .online-player-fallback iframe { display:block; width:100%; height:max(200px, min(52vw, 290px)); border:0; border-radius:10px; background:#111; }
     .online-player-fallback a { display:inline-block; color:inherit; text-decoration:underline; padding:12px 0 4px; }
-    .track-item { -webkit-touch-callout:none; user-select:none; touch-action:pan-y; }
+    .track-item,.track-item img,.track-sheet,.track-sheet :not(input) { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+    .track-item { touch-action:pan-y; }
     :root:is([data-layout="gallery"],[data-layout="flow"]) #homeFeedList .track-actions-box [data-dl] { display:none; }
     :root[data-layout="flow"] #homeFeedList .track-item { touch-action:auto; }
     .btn-track-action.track-menu-trigger { width:36px; height:36px; flex:0 0 36px; font-size:20px; font-weight:700; }
-    .track-sheet { position:fixed; inset:auto 0 0; margin:0 auto; box-sizing:border-box; width:min(100%,520px);
-      max-height:80dvh; overflow:auto; padding:8px 15px max(12px,env(safe-area-inset-bottom));
-      color:var(--text-main,#162238); background:var(--bg,#fff); border:1px solid color-mix(in srgb,currentColor 20%,transparent);
-      border-radius:23px 23px 0 0; box-shadow:0 -8px 40px rgba(0,0,0,.22); }
-    .track-sheet::backdrop { background:rgba(0,0,0,.48); }
-    .track-sheet-grabber { width:32px; height:4px; margin:1px auto 9px; border-radius:6px; background:currentColor; opacity:.3; }
-    .track-sheet header { display:flex; align-items:center; gap:11px; padding:3px 0 12px; }
+    .track-sheet,#removeDownloadDialog { box-sizing:border-box; color:var(--text-main,#162238); background:var(--surface,#fff);
+      border:1px solid var(--card-border,#d8dee8); box-shadow:0 16px 55px rgba(10,18,35,.32); }
+    .track-sheet { position:fixed; inset:auto 0 max(12px,env(safe-area-inset-bottom)); margin:0 auto;
+      width:min(calc(100% - 24px),480px); max-height:min(78vh,640px); max-height:min(78dvh,640px);
+      overflow:auto; overscroll-behavior:contain; padding:10px 16px 14px; border-radius:27px; }
+    .track-sheet::backdrop,#removeDownloadDialog::backdrop { background:rgba(10,17,30,.45); }
+    .track-sheet-grabber { width:30px; height:4px; margin:0 auto 14px; border-radius:8px; background:var(--text-sub); opacity:.38; }
+    .track-sheet header { display:flex; align-items:center; gap:12px; padding:0 1px 14px; }
     .track-sheet header > div { min-width:0; }
-    .track-sheet header img { width:44px; height:44px; border-radius:9px; object-fit:cover; flex:none; }
-    .track-sheet h2 { font-size:17px; margin:0; overflow-wrap:anywhere; }
-    .track-sheet header p,.track-sheet-note { margin:4px 0 0; color:var(--text-sub); font-size:13px; }
-    .track-sheet button { display:block; min-height:46px; width:100%; padding:8px 10px; border:0; color:inherit;
-      background:transparent; text-align:left; font:inherit; border-top:1px solid color-mix(in srgb,currentColor 16%,transparent); }
-    .track-sheet button.is-danger { color:#cf4056; }
-    .track-sheet button.track-sheet-close { text-align:center; font-weight:700; border-radius:11px; margin-top:6px; background:color-mix(in srgb,currentColor 8%,transparent); }
-    .track-sheet form { display:flex; gap:8px; align-items:center; margin:7px 0; }
-    .track-sheet form input { min-width:0; flex:1; border:1px solid var(--text-sub); padding:10px; border-radius:9px; background:transparent; color:inherit; font:inherit; }
-    .track-sheet form button { width:auto; border:1px solid var(--text-sub); border-radius:9px; white-space:nowrap; }
+    .track-sheet header img { width:46px; height:46px; border-radius:11px; object-fit:cover; flex:none; }
+    .track-sheet h2 { font-size:17px; line-height:1.24; margin:0; overflow-wrap:anywhere; }
+    .track-sheet header p,.track-sheet-note { margin:4px 0 0; color:var(--text-sub,#46556b); font-size:13px; }
+    .track-sheet h2:focus,#removeDownloadDialog h2:focus { outline:none; }
+    #trackSheetBody { display:grid; gap:7px; }
+    .track-sheet button,#removeDownloadDialog button { display:flex; align-items:center; justify-content:center; gap:10px;
+      min-height:46px; line-height:1.2; padding:10px 12px; border:0; border-radius:13px; font:inherit; font-size:14px;
+      font-weight:650; cursor:pointer; color:inherit; background:var(--surface-muted,#e7ebf3); transition:transform .14s ease, opacity .14s ease; }
+    #trackSheetBody > button { width:100%; justify-content:flex-start; text-align:left; }
+    #trackSheetBody > button svg { width:19px; height:19px; flex:none; color:var(--accent,#1f55b0); }
+    #trackSheetBody > button.is-danger,#trackSheetBody > button.is-danger svg { color:var(--accent-red,#a7233e); }
+    .track-sheet button:active,#removeDownloadDialog button:active { transform:scale(.975); opacity:.76; }
+    .track-sheet button:disabled { opacity:.55; cursor:default; }
+    .track-sheet button.track-sheet-close { width:100%; margin-top:9px; }
+    .track-sheet form { display:flex; gap:8px; align-items:center; margin:5px 0; }
+    .track-sheet form input { min-width:0; flex:1; border:1px solid var(--card-border,#b8c1ce); padding:10px; border-radius:12px;
+      background:var(--surface,#fff); color:inherit; font:inherit; font-size:16px; }
+    .track-sheet form button { width:auto; white-space:nowrap; }
+    #removeDownloadDialog { position:fixed; inset:0; margin:auto; width:min(calc(100% - 32px),365px);
+      height:fit-content; max-height:calc(100vh - 48px); max-height:calc(100dvh - 48px); overflow:auto;
+      border-radius:25px; padding:21px 18px 17px; text-align:center; }
+    #removeDownloadDialog .remove-symbol { width:37px; height:37px; display:grid; place-items:center; margin:0 auto 10px;
+      border-radius:12px; background:rgba(204,50,88,.14); color:var(--accent-red,#a7233e); }
+    #removeDownloadDialog .remove-symbol svg { width:19px; height:19px; }
+    #removeDownloadDialog h2 { font-size:18px; margin:0 0 7px; }
+    #removeDownloadDialog .remove-track-name { font-weight:700; margin:0 0 5px; overflow-wrap:anywhere; }
+    #removeDownloadDialog .remove-copy { color:var(--text-sub,#46556b); margin:0; font-size:14px; line-height:1.45; }
+    #removeDownloadDialog .remove-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:17px; }
+    #removeDownloadDialog #confirmRemoveDownload { background:#aa2442; color:#fff; }
+    @keyframes track-sheet-in { from { transform:translateY(27px) scale(.985); opacity:0; } to { transform:none; opacity:1; } }
+    @keyframes track-sheet-out { to { transform:translateY(16px) scale(.99); opacity:0; } }
+    @keyframes remove-dialog-in { from { transform:scale(.94) translateY(7px); opacity:0; } to { transform:none; opacity:1; } }
+    @keyframes remove-dialog-out { to { transform:scale(.97); opacity:0; } }
+    @keyframes track-backdrop-in { from { opacity:0; } to { opacity:1; } }
+    .track-sheet[open] { animation:track-sheet-in 220ms cubic-bezier(.2,.8,.25,1) both; }
+    #removeDownloadDialog[open] { animation:remove-dialog-in 180ms cubic-bezier(.2,.8,.25,1) both; }
+    :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:track-backdrop-in 160ms ease both; }
+    .track-sheet[data-closing] { animation:track-sheet-out 140ms ease both; pointer-events:none; }
+    #removeDownloadDialog[data-closing] { animation:remove-dialog-out 140ms ease both; pointer-events:none; }
+    @media (prefers-reduced-motion:reduce) { .track-sheet[open],#removeDownloadDialog[open],:is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; } }
+    :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
+    :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.23">
-  <script src="appearance.js?v=0.7.23"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.24">
+  <script src="appearance.js?v=0.7.24"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1179,7 +1213,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.23 iOS">v0.7.23 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.24 iOS">v0.7.24 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1495,24 +1529,25 @@ SOFTWARE.
     <div id="officialPlayerFrame"></div>
     <a id="officialPlayerLink" target="_blank" rel="noopener">YouTube’da aç</a>
   </dialog>
-  <dialog id="removeDownloadDialog" class="online-player-fallback" aria-labelledby="removeDownloadTitle">
-    <h2 id="removeDownloadTitle">İndirilen dosyayı sil</h2>
-    <p id="removeDownloadText"></p>
-    <button type="button" id="cancelRemoveDownload">Vazgeç</button>
-    <button type="button" id="confirmRemoveDownload">Cihazdan sil</button>
+  <dialog id="removeDownloadDialog" aria-labelledby="removeDownloadTitle" aria-describedby="removeDownloadText">
+    <span class="remove-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg></span>
+    <h2 id="removeDownloadTitle" tabindex="-1" autofocus>İndirilen dosyayı sil?</h2>
+    <p class="remove-track-name" id="removeDownloadTrack"></p>
+    <p class="remove-copy" id="removeDownloadText">Ses dosyası bu cihazdan silinir. Parça, çalma listelerinde ve favorilerde kalır.</p>
+    <div class="remove-actions"><button type="button" id="cancelRemoveDownload">Vazgeç</button><button type="button" id="confirmRemoveDownload">Cihazdan sil</button></div>
   </dialog>
   <dialog class="track-sheet" id="trackActionsSheet" aria-labelledby="trackSheetTitle">
     <div class="track-sheet-grabber" aria-hidden="true"></div>
     <header>
       <img id="trackSheetCover" alt="">
-      <div><h2 id="trackSheetTitle">Parça işlemleri</h2><p id="trackSheetArtist"></p></div>
+      <div><h2 id="trackSheetTitle" tabindex="-1" autofocus>Parça işlemleri</h2><p id="trackSheetArtist"></p></div>
     </header>
     <div id="trackSheetBody"></div>
     <button type="button" class="track-sheet-close" id="trackSheetClose">Vazgeç</button>
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.23';
+    const APP_VERSION = '0.7.24';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2790,14 +2825,17 @@ SOFTWARE.
     }
 
     function bindTrackActions(row,track,options) {
-      let pointer=null,timer=null,fromX=0,fromY=0,blockClickUntil=0;
+      let pointer=null,timer=null,fromX=0,fromY=0,suppressTap=false;
       const stop=()=>{clearTimeout(timer);timer=null;pointer=null;};
       const open=()=>{
-        stop();blockClickUntil=Date.now()+850;
+        stop();suppressTap=true;
+        const selected=window.getSelection?.();
+        if(selected&&selected.anchorNode&&row.contains(selected.anchorNode))selected.removeAllRanges();
         openTrackSheet(track,options);
       };
       const fromButton=e=>Boolean(e.target.closest?.('button'));
       row.addEventListener('pointerdown',e=>{
+        if(e.isPrimary)suppressTap=false;
         if(fromButton(e)||!e.isPrimary||e.pointerType==='mouse')return;
         stop();pointer=e.pointerId;fromX=e.clientX;fromY=e.clientY;
         timer=setTimeout(open,500);
@@ -2817,7 +2855,7 @@ SOFTWARE.
         e.preventDefault();open();
       });
       row.addEventListener('click',e=>{
-        if(Date.now()<blockClickUntil&&!fromButton(e)){e.preventDefault();e.stopImmediatePropagation();}
+        if(suppressTap&&!fromButton(e)){e.preventDefault();e.stopImmediatePropagation();}
       },true);
       const more=document.createElement('button');
       more.type='button';more.className='btn-track-action track-menu-trigger';more.textContent='⋯';
@@ -2825,6 +2863,23 @@ SOFTWARE.
       more.setAttribute('aria-haspopup','dialog');
       more.addEventListener('click',e=>{e.stopPropagation();open();});
       row.querySelector('.track-actions-box').append(more);
+    }
+
+    function closeTrackOverlay(dialog,after=()=>{}) {
+      if(!dialog.open||dialog.dataset.closing)return;
+      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.dataset.motion==='off'){dialog.close();after();return;}
+      dialog.dataset.closing='1';
+      let done=false;
+      const finish=()=>{
+        if(done)return;done=true;
+        dialog.removeEventListener('animationend',ended);
+        delete dialog.dataset.closing;
+        if(dialog.open)dialog.close();
+        after();
+      };
+      const ended=e=>{if(e.target===dialog&&['track-sheet-out','remove-dialog-out'].includes(e.animationName))finish();};
+      dialog.addEventListener('animationend',ended);
+      setTimeout(finish,180);
     }
 
     function openTrackSheet(track,{playlistName=null}={}) {
@@ -2837,10 +2892,20 @@ SOFTWARE.
       document.getElementById('trackSheetTitle').textContent=track.title||'Parça';
       document.getElementById('trackSheetArtist').textContent=track.artist||'';
       assignCover(document.getElementById('trackSheetCover'),track);
-      close.onclick=()=>sheet.close();
+      close.onclick=()=>closeTrackOverlay(sheet);
       function action(label,handler,danger=false){
         const button=document.createElement('button');
         button.type='button';button.textContent=label;
+        const paths={'Çalma listesine ekle':'M3 5h13M3 10h13M3 15h8m8-4v8m-4-4h8','Cihaza indir':'M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3','Cihazdan sil':'M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6m4-6v6','Listeden çıkar':'M4 5h15M4 10h15M4 15h8m4 2h5'};
+        if(paths[label]){
+          const ns='http://www.w3.org/2000/svg';
+          const icon=document.createElementNS(ns,'svg');icon.setAttribute('viewBox','0 0 24 24');
+          icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');
+          icon.setAttribute('stroke-width','1.65');icon.setAttribute('aria-hidden','true');
+          const shape=document.createElementNS(ns,'path');shape.setAttribute('d',paths[label]);
+          shape.setAttribute('stroke-linecap','round');shape.setAttribute('stroke-linejoin','round');
+          icon.append(shape);button.prepend(icon);
+        }
         if(danger)button.classList.add('is-danger');
         button.addEventListener('click',handler);
         body.append(button);
@@ -2855,7 +2920,7 @@ SOFTWARE.
         const result=await editPlaylistTrack(name,track,mode);
         if(!current())return;
         if(result!=='ok'){status.textContent=result==='exists'?'Bu ad kullanılıyor veya parça listede zaten var.':'Liste değişikliği kaydedilemedi.';return;}
-        sheet.close();refresh();
+        closeTrackOverlay(sheet);refresh();
         notify(mode==='remove'?'Parça listeden çıkarıldı; cihazdaki dosya duruyor.':'Parça çalma listesine eklendi.');
       }
       let status;
@@ -2878,14 +2943,15 @@ SOFTWARE.
       }
       body.replaceChildren();
       action('Çalma listesine ekle',chooseList);
-      if(isOnDevice(track)) action('Cihazdan sil',()=>{sheet.close();showRemoveDownload(track);},true);
-      else if(!isOffline()&&youtubeDownloadId(track.id)) action('Cihaza indir',()=>{sheet.close();void triggerDownload(track.id,track);});
+      if(isOnDevice(track)) action('Cihazdan sil',()=>closeTrackOverlay(sheet,()=>showRemoveDownload(track)),true);
+      else if(!isOffline()&&youtubeDownloadId(track.id)) action('Cihaza indir',()=>closeTrackOverlay(sheet,()=>void triggerDownload(track.id,track)));
       if(playlistName)action('Listeden çıkar',()=>{
         body.replaceChildren();note('Yalnızca bu çalma listesinden çıkarılır. İndirilen ses dosyası silinmez.');
         status=document.createElement('p');status.className='track-sheet-note';status.setAttribute('role','status');body.append(status);
         action('Listeden çıkarmayı onayla',()=>save(playlistName,'remove'),true);
       },true);
       if(!sheet.open)sheet.showModal();
+      document.getElementById('trackSheetTitle').focus({preventScroll:true});
     }
 
     // --- RENDER CARD ROWS ---
@@ -3125,12 +3191,18 @@ SOFTWARE.
     for(const event of ['offline','online'])window.addEventListener(event,()=>{if(systemTrack||relatedRequest)void renderPlayerUpNext();});
 
 
+    for(const id of ['trackActionsSheet','removeDownloadDialog']){
+      document.getElementById(id).addEventListener('cancel',event=>{
+        event.preventDefault();closeTrackOverlay(event.currentTarget);
+      });
+    }
     let pendingDownloadRemoval=null;
     function showRemoveDownload(track) {
       pendingDownloadRemoval=track;
-      document.getElementById('removeDownloadText').textContent=
-        '“'+track.title+'” cihazdan silinsin mi? Çalma listelerindeki ve favorilerdeki kaydı kalır.';
-      document.getElementById('removeDownloadDialog').showModal();
+      document.getElementById('removeDownloadTrack').textContent=track.title||'Bu parça';
+      const dialog=document.getElementById('removeDownloadDialog');
+      if(!dialog.open)dialog.showModal();
+      document.getElementById('removeDownloadTitle').focus({preventScroll:true});
     }
     function downloadRow(track,list) {
       const item=createRow(track,list);
@@ -3169,7 +3241,7 @@ SOFTWARE.
       }
       return run();
     }
-    document.getElementById('cancelRemoveDownload').addEventListener('click',()=>document.getElementById('removeDownloadDialog').close());
+    document.getElementById('cancelRemoveDownload').addEventListener('click',()=>closeTrackOverlay(document.getElementById('removeDownloadDialog')));
     document.getElementById('removeDownloadDialog').addEventListener('close',()=>{pendingDownloadRemoval=null;});
     document.getElementById('confirmRemoveDownload').addEventListener('click',async event=>{
       const target=pendingDownloadRemoval;if(!target)return;
@@ -3184,7 +3256,7 @@ SOFTWARE.
         if(activePlaylist[activeTrackIndex])_updateTrackUI(activePlaylist[activeTrackIndex]);
         renderHomeFeed();await renderDownloadsView();
         if(document.getElementById('tabLibrary').classList.contains('active'))await renderLibraryView();
-        document.getElementById('removeDownloadDialog').close();
+        closeTrackOverlay(document.getElementById('removeDownloadDialog'));
         notify('İndirilen dosya cihazdan silindi.');
       }catch{notify('İndirme cihazdan silinemedi.');}
       finally{button.disabled=false;}
