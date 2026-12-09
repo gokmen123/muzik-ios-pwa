@@ -68,7 +68,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 11 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===11);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.15/);});
+ await test(engine,'Görünüm ve 11 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===11);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.16/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -104,13 +104,19 @@ async function run(engine,url){
     await wait(p,()=>document.body.innerText.includes('parça zaten kayıtlı'));assert.equal(await p.locator('#offlineDownloadsList .track-item').count(),2);
  });
  await test(engine,'Enter ve Boşluk ile parça seçimi',async()=>{
-   await tab(p,'tabDownloads');
+   if(!await p.locator('#tabDownloads.active').count())await tab(p,'tabDownloads');
+   await wait(p,()=>document.querySelectorAll('#offlineDownloadsList .track-item').length===2);
    await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).press('Enter');
    await wait(p,()=>document.querySelector('#playerTitle').textContent==='Ton A');
    await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton B'}).press('Space');
    await wait(p,()=>document.querySelector('#playerTitle').textContent==='Ton B');
  });
  await test(engine,'WAV gerçek uzantıyla, başlık ve bayt sayısı korunarak dışa aktarılıyor',async()=>{
+   if(await p.locator('#playerTitle').innerText()!=='Ton B'){
+     if(!await p.locator('#tabDownloads.active').count())await tab(p,'tabDownloads');
+     await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton B'}).click();
+     await wait(p,()=>document.querySelector('#playerTitle').textContent==='Ton B');
+   }
    await p.locator('#miniTitle').click();
    await p.locator('button[onclick="exportActiveTrackToFiles()"]').click();
    await wait(p,()=>window.qaExport);
@@ -222,6 +228,76 @@ async function run(engine,url){
     await wait(p,()=>{const audio=document.getElementById('coreAudio');return !audio.paused&&audio.src.startsWith('blob:')&&audio.currentTime>0.1;});
     await p.reload();await tab(p,'tabDownloads');await wait(p,()=>document.querySelectorAll('#offlineDownloadsList .track-item').length===3);
  });
+ async function gallery(mode='light'){
+   await p.locator('#appearanceOpen').click();
+   await p.locator('[data-appearance-mode='+mode+']').click();
+   await p.locator('[data-appearance-layout=gallery]').click();
+   await p.locator('#appearanceClose').click();
+   await tab(p,'tabHome');
+ }
+ if(engine==='Chrome')await test(engine,'Son dinlenen, süre ve gerçek çevrimdışı devam yeniden açınca korunuyor',async()=>{
+   await tab(p,'tabDownloads');
+   await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
+   await wait(p,()=>{const a=document.querySelector('#coreAudio');return !a.paused&&a.currentTime>.1;});
+   await p.evaluate(()=>{const a=document.querySelector('#coreAudio');a.currentTime=5;a.pause();});
+   await wait(p,()=>JSON.parse(localStorage.getItem('muzik-listening-v1')||'[]')[0]?.position>=4.8);
+   await gallery();
+   assert.match(await p.locator('#homeResume').innerText(),/Kaldığın Yerden[\s\S]*Ton A/);
+   assert.match(await p.locator('#homeResumeTime').innerText(),/0:05/);
+   await p.reload({waitUntil:'domcontentloaded'});
+   await wait(p,()=>!document.querySelector('#homeResume').hidden);
+   assert.equal(await p.locator('#coreAudio').evaluate(x=>!!x.currentSrc),false,'Sayfa kendiliğinden müzik başlattı');
+   await c.setOffline(true);
+   try{
+     await p.locator('#homeResume').click();
+     await wait(p,()=>{const a=document.querySelector('#coreAudio');return !a.paused&&a.src.startsWith('blob:')&&a.currentTime>4.8&&a.currentTime<8});
+     assert.equal(await p.locator('#playerTitle').innerText(),'Ton A');
+   }finally{await c.setOffline(false);}
+ });
+ await test(engine,'Kapak Galerisi geçmişi gösteriyor, Klasik aynı kalıyor',async()=>{
+   await p.evaluate(()=>{listening=[{track:compactListeningTrack(CURATED_FEED[0]),position:92,duration:429,completed:false},
+      {track:compactListeningTrack(CURATED_FEED[1]),position:216,duration:216,completed:true},
+      {track:compactListeningTrack(CURATED_FEED[2]),position:0,duration:122,completed:false}];
+      listening.forEach((e,i)=>{e.track.cover='icons/cover'+(i+1)+'.png';});
+      localStorage.setItem('muzik-listening-v1',JSON.stringify(listening));renderListeningHome();});
+   await gallery('light');
+   assert.equal(await p.locator('#homeListening').isVisible(),true);
+   assert.equal(await p.locator('#homeRecentGrid .home-recent-card').count(),3);
+   assert.match(await p.locator('#homeResumeTime').innerText(),/1:32/);
+   assert.match(await p.locator('#homeResumeTitle').innerText(),/Erik Dalı/);
+   for(const width of [320,390,430]){await p.setViewportSize({width,height:844});const x=await p.evaluate(()=>({outer:document.documentElement.scrollWidth,viewport:innerWidth}));assert.ok(x.outer<=x.viewport+1,JSON.stringify(x));}
+   await p.setViewportSize({width:390,height:844});
+   if(engine==='Chrome'&&process.env.MUSIC_HOME_PREVIEW){
+     await p.reload({waitUntil:'domcontentloaded'});
+     await wait(p,()=>document.documentElement.dataset.layout==='gallery'&&!document.querySelector('#homeListening').hidden);
+     await p.screenshot({path:process.env.MUSIC_HOME_PREVIEW});
+   }
+   await p.locator('#appearanceOpen').click();
+   await p.locator('[data-appearance-layout=standard]').click();
+   await p.locator('#appearanceClose').click();
+   assert.equal(await p.locator('#homeListening').isVisible(),false);
+   assert.equal(await p.locator('#homeFeedList .track-item').count(),5);
+ });
+ await test(engine,'İndirilmemiş geçmiş kaydı internetsizken yanlış oynatma başlatmıyor',async()=>{
+   await gallery();
+   await p.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,value:false});});
+   try{
+     await p.locator('#homeResume').click();
+     await wait(p,()=>document.body.innerText.includes('Bu parça indirilmemiş'));
+     assert.notEqual(await p.locator('#playerTitle').innerText(),await p.locator('#homeResumeTitle').innerText());
+   }finally{await p.evaluate(()=>{delete navigator.onLine;});}
+ });
+ await test(engine,'Geçmiş 20 kayıtla sınırlı ve aynı ID tekrar etmiyor',async()=>{
+   const data=await p.evaluate(()=>{
+     document.getElementById('coreAudio').pause();
+     listening=[];
+     for(let i=0;i<23;i++){_playSeq++;rememberListeningTrack({id:'history-test-'+i,title:'Test '+i,artist:'QA',cover:'icons/cover1.png'});}
+     _playSeq++;rememberListeningTrack({id:'history-test-20',title:'Test 20',artist:'QA',cover:'icons/cover1.png'});
+     return {size:listening.length,unique:new Set(listening.map(e=>e.track.id)).size,first:listening[0].track.id,stored:JSON.parse(localStorage.getItem('muzik-listening-v1')).length};
+   });
+   assert.deepEqual(data,{size:20,unique:20,first:'history-test-20',stored:20});
+ });
+
  } finally{await c.close();await browser.close();}
 }
 const cp=require('node:child_process');
@@ -232,7 +308,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.15: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.16: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -245,13 +321,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v26')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v26');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.15 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v27')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v27');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.16 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.15/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.16/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

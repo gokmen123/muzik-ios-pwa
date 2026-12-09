@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.15">
-  <script src="appearance.js?v=0.7.15"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.16">
+  <script src="appearance.js?v=0.7.16"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1041,6 +1041,20 @@
 
     <!-- TAB 1: ANA SAYFA -->
     <div class="tab-content active" id="tabHome">
+      <section class="home-listening" id="homeListening" aria-labelledby="recentHeading" hidden>
+        <button type="button" class="home-resume-card" id="homeResume" hidden>
+          <img id="homeResumeCover" alt="" width="68" height="68">
+          <span class="home-resume-text">
+            <span class="home-resume-label">Kaldığın Yerden</span>
+            <strong id="homeResumeTitle"></strong>
+            <span class="home-resume-time" id="homeResumeTime"></span>
+            <progress id="homeResumeProgress" aria-label="Son dinleme konumu"></progress>
+          </span>
+          <span class="home-resume-play" aria-hidden="true">▶</span>
+        </button>
+        <h2 class="title-text home-recent-heading" id="recentHeading">Son Dinlenenler</h2>
+        <div class="home-recent-grid" id="homeRecentGrid"></div>
+      </section>
       <div class="title-row"><h2 class="title-text">Günün Önerileri</h2></div>
       <div class="track-list" id="homeFeedList"></div>
 
@@ -1127,7 +1141,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.15 iOS">v0.7.15 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.16 iOS">v0.7.16 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1447,7 +1461,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.15';
+    const APP_VERSION = '0.7.16';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2015,7 +2029,8 @@ SOFTWARE.
     let _streamAttempt = 0;
     let _currentStreamTrack = null;
 
-    function playTrackAt(index, queue = null) {
+    function playTrackAt(index, queue = null, resumeAt = 0) {
+      saveListeningPosition(true);
       if (queue) activePlaylist = queue;
       if (index < 0 || index >= activePlaylist.length) return;
       activeTrackIndex = index;
@@ -2041,12 +2056,12 @@ SOFTWARE.
         if (seq !== _playSeq) return;
         if (blob) {
           currentObjectBlobUrl = URL.createObjectURL(blob);
-          _doPlay(audio, currentObjectBlobUrl, track, seq);
+          _doPlay(audio, currentObjectBlobUrl, track, seq, resumeAt);
           return;
         }
         // Canlı akış: adresi her zaman ses sunucusundan (companion) üret
         if (!track.id || !isRealYtId(track.id)) {
-          if (track.src) { _doPlay(audio, track.src, track, seq); return; }
+          if (track.src) { _doPlay(audio, track.src, track, seq, resumeAt); return; }
           notify("Bu parça çalınamıyor");
           return;
         }
@@ -2054,7 +2069,7 @@ SOFTWARE.
         _currentStreamTrack = track;
         const url = await getStreamUrl(track.id, 0);
         if (seq !== _playSeq) return;
-        _doPlay(audio, url, track, seq);
+        _doPlay(audio, url, track, seq, resumeAt);
       })();
     }
 
@@ -2088,7 +2103,9 @@ SOFTWARE.
         if (seq !== _playSeq) return;
         audioEl.removeEventListener('canplay', onCanPlay);
         clearTimeout(playTimeout);
-        if (resumeAt > 1) { try { audioEl.currentTime = resumeAt; } catch(e) {} }
+        if (resumeAt > 1 && Number.isFinite(audioEl.duration)) {
+          try { audioEl.currentTime = Math.min(resumeAt, Math.max(0, audioEl.duration - .3)); } catch {}
+        }
         const p = audioEl.play();
         if (p) p.then(() => {
           if (seq !== _playSeq || audioEl.paused) return;
@@ -2187,6 +2204,7 @@ SOFTWARE.
       scrubberFill.style.width = pct + '%';
       labelCurrentTime.textContent = timeFormat(cur);
       syncPosition();
+      saveListeningPosition(false);
     });
 
     const _srcHost = (el) => { try { const u = new URL(el.currentSrc || el.src); return u.protocol === 'blob:' ? 'cihaz (kayıtlı)' : u.host; } catch(e) { return '?'; } };
@@ -2195,6 +2213,7 @@ SOFTWARE.
     installSystemControls();
     audio.addEventListener('playing', () => {
       updateLockScreenNowPlaying(systemTrack);
+      rememberListeningTrack(systemTrack);
       setPlaybackStatus(true);
       syncPosition();
     });
@@ -2204,7 +2223,10 @@ SOFTWARE.
       syncPosition();
     });
     audio.addEventListener('pause', () => setPlaybackStatus(false));
-    audio.addEventListener('ended', () => nextTrack());
+    audio.addEventListener('ended', () => {
+      saveListeningPosition(true, true);
+      nextTrack();
+    });
 
     // --- DÜZGÜN VE KESİNTİSİZ SARMA (SMOOTH SEEK ENGINE) ---
     let isUserScrubbing = false;
@@ -2502,7 +2524,124 @@ SOFTWARE.
       document.querySelectorAll('.track-item').forEach(c => c.classList.toggle('active', !!curId && c.dataset.trackId === curId));
     }
 
+    // Listening history is bounded and stays in this installation. Audio still belongs to IndexedDB.
+    const LISTENING_KEY = 'muzik-listening-v1';
+    const LISTENING_LIMIT = 20;
+    const COVER_FALLBACK = 'icons/apple-touch-icon.png';
+    let historyItem = null, historySeq = -1, savedHistoryAt = 0;
+    function readListening() {
+      try {
+        const rows = JSON.parse(localStorage.getItem(LISTENING_KEY) || '[]');
+        return Array.isArray(rows) ? rows.filter(e => e && e.track?.id && typeof e.track.title === 'string')
+          .slice(0, LISTENING_LIMIT) : [];
+      } catch { return []; }
+    }
+    let listening = readListening();
+    function safeHistoryUrl(raw, isCover = false) {
+      if (!raw || typeof raw !== 'string' || raw.length > (isCover ? 4096 : 2048)) return '';
+      if (isCover && /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(raw)) return raw;
+      try {
+        const u = new URL(raw, location.href);
+        if (u.protocol === 'https:' || (u.origin === location.origin && u.protocol === 'http:')) return u.href;
+      } catch {}
+      return '';
+    }
+    function compactListeningTrack(track) {
+      return {
+        id: String(track.id).slice(0,150), title: String(track.title || 'Parça').slice(0,180),
+        artist: String(track.artist || '').slice(0,120),
+        cover: safeHistoryUrl(track.cover, true) || COVER_FALLBACK,
+        src: isRealYtId(track.id) ? '' : safeHistoryUrl(track.src),
+        duration: typeof track.duration === 'string' ? track.duration.slice(0,15) : ''
+      };
+    }
+    function persistListening() {
+      savedHistoryAt = Date.now();
+      try { localStorage.setItem(LISTENING_KEY, JSON.stringify(listening)); } catch {}
+      renderListeningHome();
+    }
+    function rememberListeningTrack(track) {
+      if (!track?.id || historySeq === _playSeq) return;
+      historySeq = _playSeq;
+      historyItem = {track:compactListeningTrack(track), position:Math.max(0,audio.currentTime || 0),
+        duration:Number.isFinite(audio.duration) ? audio.duration : 0, completed:false};
+      listening = [historyItem, ...listening.filter(row => row.track.id !== historyItem.track.id)].slice(0, LISTENING_LIMIT);
+      persistListening();
+    }
+    function saveListeningPosition(force = false, finished = false) {
+      if (!historyItem || historySeq !== _playSeq || systemTrack?.id !== historyItem.track.id ||
+        (!force && (audio.seeking || Date.now() - savedHistoryAt < 2000))) return;
+      if (!Number.isFinite(audio.currentTime) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      historyItem.duration = audio.duration;
+      historyItem.position = Math.min(audio.duration, Math.max(0,audio.currentTime));
+      historyItem.completed = Boolean(finished || audio.ended);
+      persistListening();
+    }
+    function resumeEligible(e) {
+      return !e.completed && Number.isFinite(e.position) && Number.isFinite(e.duration) && e.position >= 3 &&
+        e.duration - e.position >= Math.max(1.5,Math.min(10,e.duration * .05));
+    }
+    function setHistoryCover(img, raw) {
+      img.onerror = () => { img.onerror = null; img.src = COVER_FALLBACK; };
+      img.src = safeHistoryUrl(raw, true) || COVER_FALLBACK;
+    }
+    function playFromHistory(row, resume = false) {
+      if (navigator.onLine === false && !downloadedTrackIds.has(row.track.id)) {
+        notify('Bu parça indirilmemiş. Dinlemek için internet bağlantısı gerekiyor.');
+        return;
+      }
+      if (resume && systemTrack?.id === row.track.id && !audio.paused && !audio.ended) {
+        openFullPlayer();
+        return;
+      }
+      const q = [row.track, ...listening.filter(x => x.track.id !== row.track.id).map(x => x.track)];
+      playTrackAt(0, q, resume ? row.position : 0);
+    }
+    let renderedRecent = '';
+    function renderListeningHome() {
+      const wrap = document.getElementById('homeListening'), grid = document.getElementById('homeRecentGrid');
+      const resume = document.getElementById('homeResume');
+      wrap.hidden = !listening.length;
+      const entry = listening.find(resumeEligible);
+      resume.hidden = !entry;
+      if (entry) {
+        const img = document.getElementById('homeResumeCover');
+        if (img.dataset.cover !== entry.track.cover) { img.dataset.cover = entry.track.cover; setHistoryCover(img,entry.track.cover); }
+        document.getElementById('homeResumeTitle').textContent = entry.track.title;
+        document.getElementById('homeResumeTime').textContent = timeFormat(entry.position) + ' / ' + timeFormat(entry.duration);
+        const progress = document.getElementById('homeResumeProgress');
+        progress.max = entry.duration;
+        progress.value = entry.position;
+        resume.onclick = () => playFromHistory(entry, true);
+      } else resume.onclick = null;
+      const stamp = JSON.stringify(listening.map(x=>x.track.id));
+      if (stamp === renderedRecent) return;
+      renderedRecent = stamp;
+      grid.replaceChildren();
+      for (const row of listening) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'home-recent-card';
+        const cover = document.createElement('img');
+        cover.alt = '';
+        cover.loading = 'lazy';
+        setHistoryCover(cover,row.track.cover);
+        const title = document.createElement('strong');
+        title.textContent = row.track.title;
+        const artist = document.createElement('small');
+        artist.textContent = row.track.artist;
+        button.append(cover,title,artist);
+        button.addEventListener('click',()=>playFromHistory(row));
+        grid.append(button);
+      }
+    }
+    audio.addEventListener('pause', () => saveListeningPosition(true));
+    audio.addEventListener('seeked', () => saveListeningPosition(true));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveListeningPosition(true); });
+    window.addEventListener('pagehide', () => saveListeningPosition(true));
+
     function renderHomeFeed() {
+      renderListeningHome();
       const listEl = document.getElementById('homeFeedList');
       listEl.innerHTML = '';
       CURATED_FEED.forEach(t => listEl.appendChild(createRow(t, CURATED_FEED)));
