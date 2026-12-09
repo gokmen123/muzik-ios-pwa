@@ -963,9 +963,23 @@
     .toast-pill.show {
       transform: translateY(0);
     }
+    .online-catalog { display:grid; gap:10px; padding:12px 4px; }
+    .online-catalog article { display:grid; gap:4px; border-top:1px solid var(--text-sub); padding:10px 0; }
+    .online-catalog article div { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+    .online-catalog a { color:inherit; text-decoration:underline; }
+    .online-catalog a,.online-catalog button { padding:6px 0; }
+    .online-catalog button { color:inherit; text-decoration:underline; background:transparent; border:0; }
+    .online-player-fallback { width:min(530px,calc(100% - 28px)); max-height:calc(100% - 40px); overflow:auto; box-sizing:border-box; padding:16px; border:1px solid var(--text-sub,#64748b); border-radius:16px; color:var(--text-main,#162238); background:var(--bg,#fff); }
+    .online-player-fallback::backdrop { background:rgba(0,0,0,.65); }
+    .online-player-fallback > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .online-player-fallback h2 { font-size:18px; margin:0; }
+    .online-player-fallback button { padding:10px; color:inherit; background:transparent; border:1px solid currentColor; border-radius:8px; }
+    .online-player-fallback p { margin:10px 0; line-height:1.45; font-size:14px; }
+    .online-player-fallback iframe { display:block; width:100%; height:max(200px, min(52vw, 290px)); border:0; border-radius:10px; background:#111; }
+    .online-player-fallback a { display:inline-block; color:inherit; text-decoration:underline; padding:12px 0 4px; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.21">
-  <script src="appearance.js?v=0.7.21"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.22">
+  <script src="appearance.js?v=0.7.22"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1143,7 +1157,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.21 iOS">v0.7.21 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.22 iOS">v0.7.22 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1452,9 +1466,22 @@ SOFTWARE.
   <audio id="coreAudio" preload="auto" playsinline webkit-playsinline></audio>
   <audio id="bufferAudio" preload="auto" playsinline webkit-playsinline></audio>
 
+
+  <dialog id="onlinePlayerFallback" class="online-player-fallback" aria-labelledby="onlinePlayerTitle" aria-describedby="onlinePlayerText">
+    <header><h2 id="onlinePlayerTitle">Çevrimiçi oynatma</h2><button type="button" id="closeOnlinePlayer">Kapat</button></header>
+    <p id="onlinePlayerText"></p>
+    <div id="officialPlayerFrame"></div>
+    <a id="officialPlayerLink" target="_blank" rel="noopener">YouTube’da aç</a>
+  </dialog>
+  <dialog id="removeDownloadDialog" class="online-player-fallback" aria-labelledby="removeDownloadTitle">
+    <h2 id="removeDownloadTitle">İndirilen dosyayı sil</h2>
+    <p id="removeDownloadText"></p>
+    <button type="button" id="cancelRemoveDownload">Vazgeç</button>
+    <button type="button" id="confirmRemoveDownload">Cihazdan sil</button>
+  </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.21';
+    const APP_VERSION = '0.7.22';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1870,9 +1897,17 @@ SOFTWARE.
         try {
           const res = await fetch(url, {signal:ctrl.signal});
           timings.headers = performance.now();
+          timings.status = res.status;
           timings.length = Number(res.headers.get('content-length')) || 0;
           timings.redirected = res.redirected;
           if (!res.ok) { timings.reason = 'HTTP ' + res.status; return null; }
+          if (res.status===206) {
+            const range=/^bytes 0-(\d+)\/(\d+)$/i.exec(res.headers.get('content-range')||'');
+            if (!range || Number(range[1])+1!==Number(range[2])) {
+              timings.reason='sunucu dosyanın yalnız bir bölümünü verdi';
+              return null;
+            }
+          }
           const type = res.headers.get('content-type') || 'audio/mp4';
           if (type.includes('text/html')) { timings.reason = 'ses yerine HTML döndü'; return null; }
           if (!res.body || !res.body.getReader) { const b = await res.blob(); received(b.size); return b; }
@@ -2072,12 +2107,30 @@ SOFTWARE.
     }
 
     async function resumeCoreAudio() {
-      if (_retrySelected) { playTrackAt(activeTrackIndex); return; }
-      if (!audio.src) return;
+      const selected=activePlaylist[activeTrackIndex];
+      if (!selected) return;
+      if (_retrySelected||!audio.src||audio.error) {
+        const resumeAt=systemTrack===selected&&Number.isFinite(audio.currentTime)?audio.currentTime:0;
+        playTrackAt(activeTrackIndex,null,resumeAt);
+        return;
+      }
+      const seq=_playSeq, token=++_resumeGeneration, source=audio.src, before=audio.currentTime;
+      const same=()=>seq===_playSeq&&token===_resumeGeneration&&source===audio.src;
+      const retry=setTimeout(()=>{
+        if (!same()||audio.ended||audio.currentTime>before+.08) return;
+        const position=Number.isFinite(audio.currentTime)?audio.currentTime:0;
+        if (_restoreAudioAt) _restoreAudioAt(position);
+        else playTrackAt(activeTrackIndex,null,position);
+      },2400);
       try { await audio.play(); }
       catch (error) {
-        setPlaybackStatus(!audio.paused && !audio.ended);
-        dbg('MEDIA', 'Oynatma başlatılamadı: ' + error.name);
+        if(!same())return;
+        if(error.name==='NotAllowedError'){
+          clearTimeout(retry);
+          setPlaybackStatus(false);
+          notify('iPhone oynatmayı başlatamadı. Uygulama açıkken Oynat’a dokun.');
+        }
+        dbg('MEDIA','Oynatma başlatılamadı: '+error.name);
       }
     }
 
@@ -2085,9 +2138,11 @@ SOFTWARE.
       if (!systemMedia) return;
       const controls = {
         play: () => resumeCoreAudio(),
-        pause: () => audio.pause(),
+        pause: () => { ++_seekGeneration; ++_resumeGeneration; audio.pause(); },
         previoustrack: () => prevTrack(),
         nexttrack: () => nextTrack(),
+        seekbackward: ({seekOffset}={}) => _performSmoothSeek(Math.max(0,audio.currentTime-(Number.isFinite(seekOffset)?seekOffset:10))),
+        seekforward: ({seekOffset}={}) => _performSmoothSeek(audio.currentTime+(Number.isFinite(seekOffset)?seekOffset:10)),
         seekto: ({seekTime} = {}) => {
           if (Number.isFinite(seekTime)) _performSmoothSeek(Math.max(0, seekTime));
         }
@@ -2135,11 +2190,55 @@ SOFTWARE.
       } catch {}
     }
 
+    function closeOnlineFallback() {
+      const dialog=document.getElementById('onlinePlayerFallback');
+      document.getElementById('officialPlayerFrame').replaceChildren();
+      if (dialog.open) dialog.close();
+    }
+    document.getElementById('closeOnlinePlayer').addEventListener('click',closeOnlineFallback);
+    document.getElementById('onlinePlayerFallback').addEventListener('close',()=>{
+      if (!document.getElementById('onlinePlayerFallback').open)
+        document.getElementById('officialPlayerFrame').replaceChildren();
+    });
+    window.addEventListener('offline',closeOnlineFallback);
+
+    function showOnlineFallback(track) {
+      if(isOffline())return false;
+      const key=youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl);
+      const query=[track.artist,track.title].filter(Boolean).join(' ').trim();
+      if (!key&&!query) return false;
+      const dialog=document.getElementById('onlinePlayerFallback');
+      const frameSlot=document.getElementById('officialPlayerFrame');
+      const link=document.getElementById('officialPlayerLink');
+      document.getElementById('onlinePlayerTitle').textContent=track.title||'Çevrimiçi oynatma';
+      document.getElementById('onlinePlayerText').textContent=key
+        ? 'Ses kaynağı bu parçayı açamadı. Aşağıdaki YouTube oynatıcısında Oynat’a dokun. Açılmazsa bağlantıyı kullan.'
+        : 'Bu kaydın video bağlantısı yok. Parçayı adı ve sanatçısıyla YouTube’da bulabilirsin.';
+      frameSlot.replaceChildren();
+      if(key){
+        link.href='https://www.youtube.com/watch?v='+encodeURIComponent(key);
+        link.textContent='YouTube’da aç';
+        const frame=document.createElement('iframe');
+        frame.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(key)+'?playsinline=1';
+        frame.title=(track.title||'Parça')+' – YouTube oynatıcısı';
+        frame.allow='encrypted-media; fullscreen; picture-in-picture';
+        frame.allowFullscreen=true;
+        frame.referrerPolicy='strict-origin-when-cross-origin';
+        frameSlot.append(frame);
+      }else{
+        link.href='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+        link.textContent='YouTube’da ara';
+      }
+      if(!dialog.open)dialog.showModal();
+      return true;
+    }
+
     // --- PLAYBACK ENGINE ---
     let _playSeq = 0;
     let _disposeSource = () => {};
     let _retrySelected = false;
-    const PLAY_START_LIMIT = 8000;
+    const PLAY_START_LIMIT = 4500;
+    let _seekGeneration=0, _resumeGeneration=0, _restoreAudioAt=null;
 
     function playTrackAt(index, queue = null, resumeAt = 0) {
       const track = (queue||activePlaylist)[index];
@@ -2152,7 +2251,12 @@ SOFTWARE.
       if (queue) activePlaylist=queue;
       activeTrackIndex=index;
       const seq=++_playSeq;
+      try { systemMedia?.setPositionState?.(); } catch {}
+      ++_seekGeneration;
+      ++_resumeGeneration;
+      _restoreAudioAt=null;
       _disposeSource();
+      closeOnlineFallback();
       _retrySelected=false;
       systemTrack=null;
       audio.pause();
@@ -2174,13 +2278,13 @@ SOFTWARE.
         if (seq!==_playSeq) return;
         if (blob) {
           currentObjectBlobUrl=URL.createObjectURL(blob);
-          _doPlay(currentObjectBlobUrl,track,seq,resumeAt);
+          _doPlay(currentObjectBlobUrl,track,seq,resumeAt,youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl)?position=>playStream(track,seq,position):null);
           return;
         }
         if (isOffline()) { notify('Bu parça çevrimdışı çalınamıyor: yerel dosya bulunamadı.'); return; }
-        if (!youtubeDownloadId(track.id)) {
-          if (track.src) _doPlay(track.src,track,seq,resumeAt);
-          else notify('Bu parça çalınamıyor.');
+        if (!(youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl))) {
+          if (track.src) _doPlay(track.src,track,seq,resumeAt,()=>{if(!showOnlineFallback(track))notify('Bu parça çalınamıyor.');});
+          else if(!showOnlineFallback(track))notify('Bu parça çalınamıyor.');
           return;
         }
         notify('Yükleniyor…');
@@ -2201,10 +2305,10 @@ SOFTWARE.
         audio.removeAttribute('src');
         audio.load();
         setPlaybackStatus(false);
-        notify(isOffline()?'Bağlantı kesildi. Bağlanınca tekrar dene.':'Parça yüklenemedi. Tekrar denemek için Oynat’a dokun.');
+        if(!showOnlineFallback(track))notify(isOffline()?'Bağlantı kesildi. Bağlanınca tekrar dene.':'Parça yüklenemedi. Tekrar denemek için Oynat’a dokun.');
         return;
       }
-      const key=youtubeDownloadId(track.id);
+      const key=youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl);
       const raw=buildStreamUrl(key,COMPANION_INSTANCES[COMPANION_ORDER[attempt]]);
       const cached=_finalUrlCache.get(raw);
       const url=cached&&cached.exp-Date.now()>10*60*1000?cached.url:raw;
@@ -2243,11 +2347,12 @@ SOFTWARE.
       const onError=()=>{ if (audio.error) fail(); };
       const onPlaying=()=>{ if(current()){started=true;clearTimeout(timer);} };
       const onMetadata=()=>{
-        if (current()&&resumeAt>1&&Number.isFinite(audio.duration)) {
+        if (current()&&resumeAt>.05&&Number.isFinite(audio.duration)) {
           try { audio.currentTime=Math.min(resumeAt,Math.max(0,audio.duration-.3)); } catch {}
         }
       };
       _disposeSource=dispose;
+      _restoreAudioAt=position=>{if(current())_doPlay(url,track,seq,position,onUnavailable);};
       audio.addEventListener('loadedmetadata',onMetadata,{once:true});
       audio.addEventListener('playing',onPlaying,{once:true});
       audio.addEventListener('error',onError);
@@ -2258,7 +2363,8 @@ SOFTWARE.
       if (playing) playing.catch(error=>{
         if (!current()||error.name==='AbortError') return;
         if (error.name==='NotAllowedError') {
-          clearTimeout(timer);
+          // A blocked native start is still bounded. The official player remains available.
+          if (!onUnavailable) clearTimeout(timer);
           notify('Başlatmak için Oynat’a dokun.');
         } else fail();
       });
@@ -2305,6 +2411,8 @@ SOFTWARE.
     }
 
     function togglePlay() {
+      ++_seekGeneration;
+      ++_resumeGeneration;
       if (!audio.src) {
         playTrackAt(activeTrackIndex);
         return;
@@ -2396,19 +2504,33 @@ SOFTWARE.
 
     // 3. Kesintisiz Range-Seek (2 saniyelik sıfırlama timer'ı tamamen kaldırıldı)
     function _performSmoothSeek(targetSec) {
-      if (isNaN(targetSec) || targetSec < 0) return;
-      if (audio.duration && isFinite(audio.duration)) {
-        targetSec = Math.min(targetSec, audio.duration - 0.5);
+      if (!Number.isFinite(targetSec)||targetSec<0||!audio.src) return;
+      const wantsPlayback=!audio.paused||isTrackPlaying;
+      const seq=_playSeq, generation=++_seekGeneration, source=audio.src;
+      const before=audio.currentTime;
+      const duration=audio.duration;
+      if(Number.isFinite(duration)&&duration>0)targetSec=Math.min(targetSec,Math.max(0,duration-.5));
+      // Safari can expose a shorter seekable range for a stored file than metadata suggests.
+      if(source.startsWith('blob:')&&audio.seekable.length){
+        const start=audio.seekable.start(0),end=audio.seekable.end(audio.seekable.length-1);
+        if(end>start)targetSec=Math.max(start,Math.min(targetSec,Math.max(start,end-.35)));
       }
-
-      // iOS Safari doğrudan HTTP 206 Partial Content isteğini sunucuya gönderir
-      audio.currentTime = targetSec;
+      try{audio.currentTime=targetSec;}catch{return;}
       syncPosition();
-
-      // Safari akışı alırken çalmaya devam etsin
-      if (isTrackPlaying && audio.paused) {
-        audio.play().catch(() => {});
-      }
+      if(!wantsPlayback)return;
+      if(audio.paused)audio.play().catch(()=>{});
+      const retry=_restoreAudioAt;
+      if(!retry)return;
+      const wasAway=Math.abs(targetSec-before)>.4;
+      setTimeout(()=>{
+        if(seq!==_playSeq||generation!==_seekGeneration||source!==audio.src||audio.ended)return;
+        const at=audio.currentTime;
+        if(audio.seeking||audio.readyState<2||audio.paused||
+           (wasAway&&(at<targetSec-.4||at<=targetSec+.15))){
+          dbg('SES','sarma sonrası ilerleme yok; aynı kaynak bir kez yeniden açılıyor');
+          retry(targetSec);
+        }
+      },2200);
     }
 
     // Geriye dönük uyumluluk
@@ -2839,6 +2961,68 @@ SOFTWARE.
     for(const event of ['offline','online'])window.addEventListener(event,()=>{if(systemTrack||relatedRequest)void renderPlayerUpNext();});
 
 
+    let pendingDownloadRemoval=null;
+    function downloadRow(track,list) {
+      const item=createRow(track,list);
+      const button=document.createElement('button');
+      button.type='button';button.className='btn-track-action';
+      button.textContent='Sil';
+      button.setAttribute('aria-label','İndirilen dosyayı sil: '+track.title);
+      button.addEventListener('click',event=>{
+        event.stopPropagation();
+        pendingDownloadRemoval=track;
+        document.getElementById('removeDownloadText').textContent=
+          '“'+track.title+'” cihazdan silinsin mi? Çalma listelerindeki ve favorilerdeki kaydı kalır.';
+        document.getElementById('removeDownloadDialog').showModal();
+      });
+      item.querySelector('.track-actions-box').append(button);
+      return item;
+    }
+    async function removeDownloadFromDevice(id) {
+      const key=youtubeDownloadId(id);
+      const run=()=>new Promise(resolve=>{
+        if(!db?.objectStoreNames.contains('downloads'))return resolve(false);
+        let tx;
+        try{
+          const withAudio=db.objectStoreNames.contains('audio');
+          tx=db.transaction(withAudio?['downloads','audio']:['downloads'],'readwrite');
+          tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);tx.onerror=()=>resolve(false);
+          const drop=storeName=>{
+            const store=tx.objectStore(storeName);
+            if(!key){store.delete(id);return;}
+            const cursor=store.getAllKeys();
+            cursor.onsuccess=()=>{for(const stored of cursor.result)if(stored===id||youtubeDownloadId(stored)===key)store.delete(stored);};
+          };
+          drop('downloads');if(withAudio)drop('audio');
+        }catch{try{tx?.abort();}catch{}resolve(false);}
+      });
+      if(key){
+        try{await _downloadsInFlight.get(key);}catch{}
+        if(navigator.locks?.request)return navigator.locks.request('muzik-download:youtube:'+key,run);
+      }
+      return run();
+    }
+    document.getElementById('cancelRemoveDownload').addEventListener('click',()=>document.getElementById('removeDownloadDialog').close());
+    document.getElementById('removeDownloadDialog').addEventListener('close',()=>{pendingDownloadRemoval=null;});
+    document.getElementById('confirmRemoveDownload').addEventListener('click',async event=>{
+      const target=pendingDownloadRemoval;if(!target)return;
+      const button=event.currentTarget;
+      button.disabled=true;
+      try{
+        if(!await removeDownloadFromDevice(target.id)){notify('İndirme cihazdan silinemedi.');return;}
+        const key=youtubeDownloadId(target.id);
+        for(const t of activePlaylist)
+          if(t.id===target.id||key&&youtubeDownloadId(t.id)===key)delete t.blob;
+        await refreshDownloadedIds();
+        if(activePlaylist[activeTrackIndex])_updateTrackUI(activePlaylist[activeTrackIndex]);
+        renderHomeFeed();await renderDownloadsView();
+        if(document.getElementById('tabLibrary').classList.contains('active'))await renderLibraryView();
+        document.getElementById('removeDownloadDialog').close();
+        notify('İndirilen dosya cihazdan silindi.');
+      }catch{notify('İndirme cihazdan silinemedi.');}
+      finally{button.disabled=false;}
+    });
+
     async function renderDownloadsView() {
       const downloads = await dbGetAllDownloads();
       const listEl = document.getElementById('offlineDownloadsList');
@@ -2857,7 +3041,7 @@ SOFTWARE.
       let totalBytes = 0;
       downloads.forEach(d => {
         totalBytes += recSize(d);
-        listEl.appendChild(createRow(d, downloads));
+        listEl.appendChild(downloadRow(d, downloads));
       });
 
       if (storageEl) storageEl.textContent = `${(totalBytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -2936,7 +3120,7 @@ SOFTWARE.
           listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px; font-size: 13px;">İndirilen şarkı yok.</div>`;
           return;
         }
-        downloads.forEach(t => listEl.appendChild(createRow(t, downloads)));
+        downloads.forEach(t => listEl.appendChild(downloadRow(t, downloads)));
       }
     }
 
@@ -2957,10 +3141,11 @@ SOFTWARE.
 
     // --- DOWNLOAD ---
     const DOWNLOAD_HEDGE = {after:8000, interval:4000, minRate:96*1024, maxRemaining:25000};
-    async function fetchTrackAudio(track, policy = DOWNLOAD_HEDGE) {
+    async function fetchTrackAudio(track, policy = DOWNLOAD_HEDGE, outcomeInfo = {}) {
       const id = cleanVideoId(track.id);
       if (!isRealYtId(id)) return null;
       const limit = performance.now() + 110000;
+      const refused = new Set();
       const start = i => {
         const left = limit - performance.now();
         if (isOffline() || left < 250) return null;
@@ -2970,6 +3155,7 @@ SOFTWARE.
         const outcome = fetchBlobWithStall(buildStreamUrl(id, COMPANION_INSTANCES[i]),
           Math.min(15000,left), Math.min(75000,left), {signal:ctrl.signal,timings}).then(blob => {
           const ok = blob && blob.size > 10000;
+          if (timings.status===403) refused.add(i);
           const ms = n => n == null ? '-' : Math.round(n) + 'ms';
           const since = t => t == null ? null : t - timings.start;
           dbg('İNDİR', id + ' ' + host + ' yanıt=' + ms(since(timings.headers)) +
@@ -2982,8 +3168,9 @@ SOFTWARE.
       };
 
       for (let round=0; round<2 && !isOffline() && performance.now()<limit; round++) {
+        const pending = COMPANION_ORDER.filter(i=>!refused.has(i));
+        if (!pending.length) break;
         if (round) await new Promise(resolve => setTimeout(resolve,2000));
-        const pending = [...COMPANION_ORDER];
         while (pending.length) {
           const primary = start(pending.shift());
           if (!primary) break;
@@ -3017,6 +3204,7 @@ SOFTWARE.
           if (available) return available;
         }
       }
+      outcomeInfo.refused = refused.size===COMPANION_ORDER.length;
       return null;
     }
 
@@ -3029,6 +3217,7 @@ SOFTWARE.
         CURATED_FEED.find(t => youtubeDownloadId(t.id) === key);
       if (!track) return 'yok';
       const existing = _downloadsInFlight.get(key);
+      if (!opts.quiet&&!isOffline()) notify(existing?'Bu parça zaten indiriliyor.':'İndirme hazırlanıyor…');
       if (existing) {
         const outcome = await existing;
         return outcome === 'ok' ? 'var' : outcome;
@@ -3058,7 +3247,8 @@ SOFTWARE.
         if (!opts.quiet) notify(`"${track.title}" indiriliyor... ⏳`);
         dbg('İNDİR', `başladı: ${track.id} "${(track.title||'').slice(0,40)}"`);
         try {
-          const [blob, coverData] = await Promise.all([fetchTrackAudio(track), captureCover(track)]);
+          const outcomeInfo={};
+          const [blob, coverData] = await Promise.all([fetchTrackAudio(track,DOWNLOAD_HEDGE,outcomeInfo), captureCover(track)]);
           if (blob) {
             const toSave = { ...track };
             if (coverData) toSave.coverData = coverData;
@@ -3082,6 +3272,10 @@ SOFTWARE.
             return 'ok';
           } else {
             if (isOffline()) return 'çevrimdışı';
+            if (outcomeInfo.refused) {
+              if (!opts.quiet) notify('Ses sunucuları indirmeyi reddetti. Çevrimiçi dinlemek için Oynat’a dokun.');
+              return 'engelli';
+            }
             if (!opts.quiet) notify(`"${track.title}" indirilemedi, sonra tekrar dene`);
             dbg('İNDİR', `BAŞARISIZ: ${track.id} "${(track.title||'').slice(0,30)}" — nedenler: ${'istek ayrıntıları üstte'}`);
             return 'hata';
@@ -3214,6 +3408,74 @@ SOFTWARE.
     }
 
     // --- SEARCH ---
+    function youtubeSearchLink(query) {
+      const link=document.createElement('a');
+      link.href='https://www.youtube.com/results?search_query='+encodeURIComponent(query);
+      link.target='_blank';
+      link.rel='noopener';
+      link.textContent='YouTube’da ara';
+      return link;
+    }
+    function appleUrl(value,accept) {
+      try { const u=new URL(value);return u.protocol==='https:'&&accept(u.hostname)?u.href:''; }
+      catch{return '';}
+    }
+    async function searchWithTimeout(url,parent,ms) {
+      const own=new AbortController();
+      const stop=()=>own.abort();
+      if(parent.aborted) stop();
+      parent.addEventListener('abort',stop,{once:true});
+      const timer=setTimeout(stop,ms);
+      try{
+        const res=await fetch(url,{signal:own.signal});
+        if(!res.ok)throw new Error('HTTP '+res.status);
+        return await res.json();
+      }finally{
+        clearTimeout(timer);parent.removeEventListener('abort',stop);
+      }
+    }
+    function renderOnlineCatalog(parent,items,query){
+      const section=document.createElement('section');
+      section.className='online-catalog';
+      const intro=document.createElement('p');
+      intro.textContent=items.length
+        ? 'Apple kataloğu: Tam parçayı YouTube’da ara veya kısa önizlemeyi dinle.'
+        : 'Bu arama uygulama içinde sonuç vermedi.';
+      section.append(intro,youtubeSearchLink(query));
+      for(const item of items){
+        const row=document.createElement('article');
+        const title=document.createElement('strong');
+        title.textContent=item.trackName;
+        const artist=document.createElement('span');
+        artist.textContent=item.artistName;
+        const actions=document.createElement('div');
+        const apple=appleUrl(item.trackViewUrl,h=>h==='music.apple.com'||h==='itunes.apple.com');
+        if(!apple)continue;
+        const appleLink=document.createElement('a');
+        appleLink.href=apple;appleLink.target='_blank';appleLink.rel='noopener';appleLink.textContent='Apple Music’te aç';
+        actions.append(youtubeSearchLink(item.artistName+' '+item.trackName+' official'),appleLink);
+        const preview=appleUrl(item.previewUrl,h=>h.endsWith('.mzstatic.com')||h.endsWith('.itunes.apple.com'));
+        if(preview){
+          const button=document.createElement('button');
+          button.type='button';button.textContent='Önizle';
+          button.addEventListener('click',()=>{
+            const active=section.querySelector('audio');
+            if(active?.dataset.sample===preview){active.pause();active.remove();return;}
+            if(active){active.pause();active.remove();}
+            audio.pause();
+            const clip=document.createElement('audio');
+            clip.controls=true;clip.preload='none';clip.dataset.sample=preview;
+            clip.setAttribute('aria-label','Kısa önizleme: '+item.trackName);
+            clip.src=preview;row.append(clip);clip.play().catch(()=>{});
+          });
+          actions.append(button);
+        }
+        row.append(title,artist,actions);section.append(row);
+      }
+      parent.append(section);
+      return section.querySelectorAll('article').length;
+    }
+
     let currentSearch = null;
     document.getElementById('btnSearchSubmit').addEventListener('click', async () => {
       const val = document.getElementById('searchInput').value.trim();
@@ -3263,35 +3525,47 @@ SOFTWARE.
         return;
       }
       paint(local, "Çevrimiçi aranıyor…");
-      let remote = [], remoteFailed = false, timer;
+      let remote=[],remoteFailed=false;
       try {
-        const searchInst = await getWorkingInstance();
-        if (!isCurrent()) return;
-        timer = setTimeout(() => request.abort(), 7000);
-        const res = await fetch(searchInst + '/api/v1/search?q=' + encodeURIComponent(val) + '&type=video', { signal: request.signal });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const items = await res.json();
-        if (!Array.isArray(items)) throw new Error('Geçersiz arama yanıtı');
-        remote = items.filter(v => v && isRealYtId(v.videoId) && v.title).slice(0, 20).map(item => {
-          const sec = item.lengthSeconds || 180;
-          return {
-            id: item.videoId, title: item.title, artist: item.author || "YouTube Music",
-            duration: timeFormat(sec), durationSec: sec,
-            cover: 'https://i.ytimg.com/vi/' + item.videoId + '/hqdefault.jpg',
-            src: buildStreamUrl(item.videoId), glow: "rgba(239, 68, 68, 0.45)"
-          };
+        const instances=[...new Set([_cachedInstance,...INVIDIOUS_INSTANCES].filter(Boolean))].slice(0,3);
+        const relayController=new AbortController();
+        const stop=()=>relayController.abort();
+        request.signal.addEventListener('abort',stop,{once:true});
+        try {
+          remote=await Promise.any(instances.map(async host=>{
+            const result=await searchWithTimeout(host+'/api/v1/search?q='+encodeURIComponent(val)+'&type=video',relayController.signal,3600);
+            if(!Array.isArray(result))throw new Error('Geçersiz arama yanıtı');
+            const items=result.filter(v=>v&&isRealYtId(v.videoId)&&v.title).slice(0,20);
+            if(!items.length)throw new Error('Sonuç yok');
+            return items;
+          }));
+        }finally{ stop();request.signal.removeEventListener('abort',stop); }
+        remote=remote.map(item=>{
+          const sec=item.lengthSeconds||180;
+          return {id:item.videoId,title:item.title,artist:item.author||'YouTube Music',
+            duration:timeFormat(sec),durationSec:sec,
+            cover:'https://i.ytimg.com/vi/'+item.videoId+'/hqdefault.jpg',
+            src:buildStreamUrl(item.videoId),glow:'rgba(239, 68, 68, 0.45)'};
         });
-      } catch (e) {
-        if (!isCurrent()) return;
-        remoteFailed = true;
-        dbg('ARAMA', 'Çevrimiçi arama tamamlanamadı: ' + (e.message || e.name));
-      } finally {
-        clearTimeout(timer);
-      }
-      if (!isCurrent()) return;
-      const combined = unique([...local, ...remote]);
-      if (!combined.length) combined.push(...CURATED_FEED.filter(matchesQuery));
-      paint(combined, remoteFailed ? "Çevrimiçi arama şu anda kullanılamıyor." : combined.length ? '' : "Sonuç bulunamadı.");
+      }catch{remoteFailed=true;}
+      if(!isCurrent())return;
+      const combined=unique([...local,...remote]);
+      if(!combined.length)combined.push(...CURATED_FEED.filter(matchesQuery));
+      if(!remoteFailed){paint(combined,'');return;}
+      if(isOffline()){paint(local.filter(isOnDevice),'Çevrimdışısın.');return;}
+      paint(combined,'Başka bir müzik kataloğuna bakılıyor…');
+      let results=[];
+      try{
+        const endpoint=new URL('https://itunes.apple.com/search');
+        endpoint.search=new URLSearchParams({term:val,country:'TR',entity:'song',limit:'10'});
+        const response=await searchWithTimeout(endpoint.href,request.signal,4500);
+        results=Array.isArray(response?.results)?response.results.filter(x=>x?.trackName&&x?.artistName).slice(0,10):[];
+      }catch{}
+      if(!isCurrent())return;
+      if(isOffline()){paint(local.filter(isOnDevice),'Çevrimdışısın.');return;}
+      paint(combined,'');
+      const extra=renderOnlineCatalog(listEl,results,val);
+      countEl.textContent=(combined.length+extra)+' parça';
     });
 
     document.getElementById('searchInput').addEventListener('keydown', (e) => {
@@ -3475,7 +3749,7 @@ SOFTWARE.
       const seen = new Set();
       const tracks = (await getTracksForTarget(name)).filter(t => { const k = youtubeDownloadId(t.id) || youtubeDownloadId(t.sourceUrl); if (!k || seen.has(k)) return false; seen.add(k); return true; });
       const st = document.getElementById('dlAllStatus');
-      const total = tracks.length; let done = 0, ok = 0, skip = 0, fail = 0;
+      const total = tracks.length; let done = 0, ok = 0, skip = 0, fail = 0, refused = 0;
       if (!total) {dlAllRunning=false;notify('Bu listede indirilecek YouTube şarkısı yok');return;}
       st.style.display='';
       const paint = () => { st.textContent = `${done}/${total} indirildi` + (skip ? ` · ${skip} zaten vardı` : '') + (fail ? ` · ${fail} başarısız` : ''); };
@@ -3485,9 +3759,9 @@ SOFTWARE.
           const t=tracks[i];if(isOffline()){waiting=tracks.length-i;break;}
           let r;try{r=await triggerDownload(t.id,t,{quiet:true});}catch{r='hata';}
           if(r==='çevrimdışı'){waiting=tracks.length-i;break;}
-          if(r==='ok')ok++;else if(r==='var')skip++;else fail++;done=ok+skip;paint();
+          if(r==='ok')ok++;else if(r==='var')skip++;else if(r==='engelli')refused++;else fail++;done=ok+skip;paint();
         }
-        notify('Toplu indirme: '+ok+' yeni, '+skip+' zaten vardı'+(fail?', '+fail+' başarısız':'')+(waiting?', bağlantı kesildi: '+waiting+' bekliyor':''));
+        notify('Toplu indirme: '+ok+' yeni, '+skip+' zaten vardı'+(fail?', '+fail+' başarısız':'')+(refused?', '+refused+' sunucu reddi':'')+(waiting?', bağlantı kesildi: '+waiting+' bekliyor':''));
       }finally{dlAllRunning=false;}
 
       if (dlAllTarget === name) openCustomPlaylistOrFav(name);
