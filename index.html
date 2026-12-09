@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.14">
-  <script src="appearance.js?v=0.7.14"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.15">
+  <script src="appearance.js?v=0.7.15"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1127,15 +1127,15 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.14 iOS">v0.7.14 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.15 iOS">v0.7.15 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
-  <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer()">
+  <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
     <img src="icons/cover1.png" class="mini-player-thumb" id="miniThumb" alt="Cover">
-    <div class="mini-player-meta">
-      <div class="mini-player-title" id="miniTitle">Parça Adı</div>
-      <div class="mini-player-artist" id="miniArtist">Sanatçı</div>
-    </div>
+    <button type="button" class="mini-player-meta" id="miniExpand" aria-controls="fullPlayer" aria-expanded="false">
+      <span class="mini-player-title" id="miniTitle">Parça Adı</span>
+      <span class="mini-player-artist" id="miniArtist">Sanatçı</span>
+    </button>
     
     <!-- Mini Equalizer wave -->
     <div class="eq-wave" id="miniEqWave" style="margin-right: 6px;">
@@ -1232,8 +1232,8 @@ SOFTWARE.
   </nav>
 
   <!-- FULL SCREEN PLAYER SHEET (APPLE MUSIC STYLE) -->
-  <div class="full-player-sheet" id="fullPlayer">
-    <div class="sheet-handle-bar" onclick="closeFullPlayer()"></div>
+  <div class="full-player-sheet shared-player-motion" id="fullPlayer" role="dialog" aria-modal="true" aria-labelledby="playerTitle" aria-hidden="true">
+    <button type="button" class="player-drag-handle" id="playerDragHandle" aria-label="Oynatıcıyı küçült"><span aria-hidden="true"></span></button>
 
     <div class="player-top-row">
       <button class="btn-track-action" aria-label="Oynatıcıyı kapat" onclick="closeFullPlayer()">
@@ -1447,7 +1447,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.14';
+    const APP_VERSION = '0.7.15';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2199,7 +2199,10 @@ SOFTWARE.
       syncPosition();
     });
     audio.addEventListener('ratechange', syncPosition);
-    audio.addEventListener('loadedmetadata', syncPosition);
+    audio.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) labelTotalTime.textContent = timeFormat(audio.duration);
+      syncPosition();
+    });
     audio.addEventListener('pause', () => setPlaybackStatus(false));
     audio.addEventListener('ended', () => nextTrack());
 
@@ -2283,15 +2286,121 @@ SOFTWARE.
       labelCurrentTime.style.opacity = '1';
     });
 
-    // --- FULL PLAYER OPEN/CLOSE ---
-    function openFullPlayer() {
+    // --- Shared artwork and one-handed dismissal ---
+    const miniExpand = document.getElementById('miniExpand');
+    const playerHandle = document.getElementById('playerDragHandle');
+    const playerMotionOn = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      document.documentElement.dataset.motion !== 'off' && typeof fullPlayer.animate === 'function';
+    let finishPlayerTransition = null;
+    let fullPlayerClosing = false;
+
+    function movePlayerArtwork(from, to, opening, complete = () => {}) {
+      const start = from.getBoundingClientRect();
+      const end = to.getBoundingClientRect();
+      const src = from.currentSrc || from.src;
+      if (!playerMotionOn() || !src || !start.width || !start.height || !end.width || !end.height) {
+        complete();
+        return;
+      }
+      const layer = document.createElement('img');
+      layer.src = src;
+      layer.alt = '';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.className = 'player-cover-flight';
+      layer.style.objectFit = getComputedStyle(from).objectFit;
+      const radius = el => getComputedStyle(el === playerArtwork ? playerArtBox : el).borderRadius;
+      const frame = (box, el) => ({left: box.left + 'px', top: box.top + 'px', width: box.width + 'px',
+        height: box.height + 'px', borderRadius: radius(el)});
+      const first = frame(start, from), last = frame(end, to);
+      Object.assign(layer.style, first);
+      from.classList.add('player-cover-masked');
+      to.classList.add('player-cover-masked');
+      document.body.append(layer);
+      const options = {duration: opening ? 280 : 235, easing: 'cubic-bezier(.22,.75,.25,1)', fill: 'both'};
+      const travel = layer.animate([first, last], options);
+      const fade = fullPlayer.animate(opening ? [{opacity: .3}, {opacity: 1}] : [{opacity: 1}, {opacity: 0}], options);
+      let done = false;
+      const settle = () => {
+        if (done) return;
+        done = true;
+        if (finishPlayerTransition === settle) finishPlayerTransition = null;
+        layer.remove();
+        from.classList.remove('player-cover-masked');
+        to.classList.remove('player-cover-masked');
+        complete();
+        travel.cancel();
+        fade.cancel();
+      };
+      finishPlayerTransition = settle;
+      travel.finished.then(settle, settle);
+    }
+
+    function openFullPlayer(event) {
+      if (fullPlayer.classList.contains('open') || fullPlayerClosing) return;
       fullPlayer.classList.add('open');
-      if (navigator.vibrate) navigator.vibrate(12);
+      fullPlayer.setAttribute('aria-hidden', 'false');
+      miniExpand.setAttribute('aria-expanded', 'true');
+      fullPlayer.scrollTop = 0;
+      movePlayerArtwork(miniThumb, playerArtwork, true);
+      if (event?.detail === 0) playerHandle.focus({preventScroll:true});
     }
 
     function closeFullPlayer() {
-      fullPlayer.classList.remove('open');
+      if (!fullPlayer.classList.contains('open') || fullPlayerClosing) return;
+      finishPlayerTransition?.();
+      fullPlayerClosing = true;
+      movePlayerArtwork(playerArtwork, miniThumb, false, () => {
+        const restoreFocus = fullPlayer.contains(document.activeElement);
+        fullPlayer.classList.remove('open');
+        fullPlayer.style.removeProperty('transform');
+        miniExpand.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) miniExpand.focus({preventScroll:true});
+        fullPlayer.setAttribute('aria-hidden', 'true');
+        fullPlayerClosing = false;
+      });
     }
+
+    let playerDrag = null;
+    let ignorePlayerHandleClickBefore = 0;
+    playerHandle.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0) || fullPlayerClosing) return;
+      finishPlayerTransition?.();
+      playerDrag = {id:event.pointerId, y:event.clientY, dy:0, t:performance.now()};
+      try { playerHandle.setPointerCapture(event.pointerId); } catch {}
+    });
+    playerHandle.addEventListener('pointermove', event => {
+      if (playerDrag?.id !== event.pointerId) return;
+      playerDrag.dy = Math.max(0, event.clientY - playerDrag.y);
+      if (playerDrag.dy > 5 && playerMotionOn()) fullPlayer.style.transform = 'translateY(' + Math.min(playerDrag.dy,220) + 'px)';
+    });
+    function endPlayerDrag(event, cancelled) {
+      if (playerDrag?.id !== event.pointerId) return;
+      const {dy, t} = playerDrag;
+      playerDrag = null;
+      const distance = performance.now() - t < 230 ? 52 : 84;
+      if (dy > 8) ignorePlayerHandleClickBefore = performance.now() + 400;
+      if (!cancelled && dy >= distance) closeFullPlayer();
+      else fullPlayer.style.removeProperty('transform');
+    }
+    playerHandle.addEventListener('pointerup', event => endPlayerDrag(event, false));
+    playerHandle.addEventListener('pointercancel', event => endPlayerDrag(event, true));
+    playerHandle.addEventListener('lostpointercapture', event => endPlayerDrag(event, true));
+    playerHandle.addEventListener('click', event => {
+      if (event.detail === 0 || performance.now() > ignorePlayerHandleClickBefore) closeFullPlayer();
+    });
+    document.addEventListener('keydown', event => {
+      if (!fullPlayer.classList.contains('open')) return;
+      if (event.key === 'Escape') { closeFullPlayer(); return; }
+      if (event.key !== 'Tab') return;
+      const controls = [...fullPlayer.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')]
+        .filter(el => el.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1], current = document.activeElement;
+      if (!first || !last) return;
+      if (!fullPlayer.contains(current) || (event.shiftKey ? current === first : current === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    });
 
     // --- TABS (TOUCH & CLICK SUPPORT FOR iOS) ---
     function switchNavTab(tabId, btn) {

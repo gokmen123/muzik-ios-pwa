@@ -293,3 +293,24 @@ body { min-height: 100dvh; padding-bottom: calc(var(--safe-bottom) + var(--tab-h
   :is(.ios-tab-bar,.tab-content,.full-player-sheet,.player-artwork-container,.ios-modal,.eq-bar,.tab-item,.tab-item svg,.download-arrow),
   .ios-tab-bar::before { animation: none !important; transition: none !important; }
 }
+
+/* The mini and full player use the selected theme's surface and cover. */
+#miniExpand {
+  text-align: left; background: transparent; border: 0; padding: 3px 0;
+  min-height: 44px; color: inherit; font: inherit; cursor: pointer;
+}
+#miniExpand span { display: block; }
+#miniExpand:focus-visible, #playerDragHandle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#fullPlayer.shared-player-motion.open, #fullPlayer.shared-player-motion .player-artwork-container { animation: none !important; }
+.player-drag-handle {
+  display: grid; place-items: center; flex: 0 0 auto; margin: 0 auto 4px;
+  min-width: 64px; min-height: 38px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--text-sub); touch-action: none; cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+.player-drag-handle span { width: 36px; height: 4px; border-radius: 99px; background: currentColor; opacity: .5; }
+.player-cover-flight {
+  position: fixed; display: block; max-width: none; z-index: 2200;
+  pointer-events: none; box-shadow: 0 8px 22px var(--shade);
+}
+.player-cover-masked { visibility: hidden !important; }
