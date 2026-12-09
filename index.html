@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.20">
-  <script src="appearance.js?v=0.7.20"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.21">
+  <script src="appearance.js?v=0.7.21"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1143,7 +1143,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.20 iOS">v0.7.20 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.21 iOS">v0.7.21 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1454,7 +1454,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.20';
+    const APP_VERSION = '0.7.21';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1575,7 +1575,7 @@ SOFTWARE.
     async function refreshDownloadedIds() {
       try {
         const downloads = await dbGetAllDownloads();
-        downloadedTrackIds = new Set(downloads.map(d => d.id));
+        downloadedTrackIds = new Set(downloads.flatMap(d => [d.id, youtubeDownloadId(d.id)].filter(Boolean)));
         const countEl = document.getElementById('downloadLibCount');
         if (countEl) countEl.textContent = `${downloads.length} parça`;
         const storageEl = document.getElementById('storageUsageIndicator');
@@ -1648,14 +1648,31 @@ SOFTWARE.
       return new Promise((resolve) => {
         if (!db || !db.objectStoreNames || !db.objectStoreNames.contains('downloads')) return resolve([]);
         try {
-          const tx = db.transaction('downloads', 'readonly');
+          const withAudio = db.objectStoreNames.contains('audio');
+          const tx = db.transaction(withAudio ? ['downloads','audio'] : ['downloads'], 'readonly');
           const req = tx.objectStore('downloads').getAll();
-          req.onsuccess = () => {
-            const records = req.result || [];
-            for (const row of records) { const image = savedCover(row.coverData); if (image) offlineCovers.set(row.id,image); }
+          const keys = withAudio ? tx.objectStore('audio').getAllKeys() : null;
+          let records, audioIds = withAudio ? null : new Set();
+          const finish = () => {
+            if (!records || !audioIds) return;
             const seen = new Set();
-            resolve(records.filter(d => { const k = cleanVideoId(d.id); if (seen.has(k)) return false; seen.add(k); return true; }));
+            resolve(records.filter(row => {
+              if (!row.blob?.size && !audioIds.has(row.id)) return false;
+              const image = savedCover(row.coverData);
+              const canonical = youtubeDownloadId(row.id);
+              if (image) { offlineCovers.set(row.id,image); if(canonical)offlineCovers.set(canonical,image); }
+              const key = canonical || row.id;
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
+            }));
           };
+          req.onsuccess = () => { records = req.result || []; finish(); };
+          if(keys) {
+            keys.onsuccess = () => { audioIds=new Set(keys.result); finish(); };
+            keys.onerror = () => { audioIds=new Set(); finish(); };
+          }
+          tx.onabort = () => resolve([]);
           req.onerror = () => { dbg('DEPO', 'indirilenler OKUNAMADI: ' + (req.error && (req.error.name + ' ' + req.error.message))); resolve([]); };
         } catch(e) {
           dbg('DEPO', 'indirilenler okuma hatası: ' + e);
@@ -1666,23 +1683,43 @@ SOFTWARE.
 
     async function dbGetTrack(id) {
       return new Promise((resolve) => {
-        if (!db || !db.objectStoreNames || !db.objectStoreNames.contains('downloads')) return resolve(null);
+        if (!db?.objectStoreNames.contains('downloads')) return resolve(null);
         try {
-          const tx = db.transaction(db.objectStoreNames.contains('audio') ? ['downloads', 'audio'] : ['downloads'], 'readonly');
-          const req = tx.objectStore('downloads').get(id);
-          req.onsuccess = () => {
-            const rec = req.result;
-            if (!rec) return resolve(null);
-            if (!tx.objectStoreNames.contains('audio')) return resolve(rec);
-            const a = tx.objectStore('audio').get(id);
-            a.onsuccess = () => {
-              if (a.result && a.result.buf) resolve({ ...rec, blob: new Blob([a.result.buf], { type: a.result.mime || rec.mime || 'audio/mp4' }) });
-              else resolve(rec); // eski (0.7.8 ve öncesi) kayıt: blob alanı
+          const withAudio = db.objectStoreNames.contains('audio');
+          const tx = db.transaction(withAudio ? ['downloads','audio'] : ['downloads'], 'readonly');
+          const downloads = tx.objectStore('downloads');
+          const canonical = youtubeDownloadId(id);
+          const primary = canonical || id;
+          tx.onabort = () => resolve(null);
+          const load = (key, fallback) => {
+            const req = downloads.get(key);
+            req.onerror = () => resolve(null);
+            req.onsuccess = () => {
+              const rec = req.result;
+              if (!rec) return fallback();
+              if (!withAudio) return rec.blob?.size ? resolve(rec) : fallback();
+              const audio = tx.objectStore('audio').get(key);
+              audio.onerror = () => rec.blob?.size ? resolve(rec) : fallback();
+              audio.onsuccess = () => {
+                const row = audio.result;
+                if (row?.buf?.byteLength) return resolve({...rec,blob:new Blob([row.buf],{type:row.mime||rec.mime||'audio/mp4'})});
+                if (rec.blob?.size) return resolve(rec);
+                fallback();
+              };
             };
-            a.onerror = () => { dbg('DEPO', 'ses verisi okunamadı ' + id + ': ' + (a.error && a.error.name)); resolve(rec); };
           };
-          req.onerror = () => { dbg('DEPO', 'kayıt okunamadı ' + id + ': ' + (req.error && req.error.name)); resolve(null); };
-        } catch(e) { dbg('DEPO', 'kayıt okuma hatası ' + e); resolve(null); }
+          // Probe the canonical key first. Legacy URL/prefix keys are only examined on a miss.
+          load(primary, () => {
+            if (!canonical) return resolve(null);
+            const keys = downloads.getAllKeys();
+            keys.onerror = () => resolve(null);
+            keys.onsuccess = () => {
+              const aliases = keys.result.filter(key => key !== primary && youtubeDownloadId(key) === canonical);
+              const next = () => { if (!aliases.length) resolve(null); else load(aliases.shift(),next); };
+              next();
+            };
+          });
+        } catch { resolve(null); }
       });
     }
 
@@ -1786,6 +1823,15 @@ SOFTWARE.
         return String(videoId).replace(/^(yt-|ankara-|turkce-pop-|akustik-)/, '');
       }
       function isRealYtId(id) { return /^[A-Za-z0-9_-]{11}$/.test(cleanVideoId(id)); }
+      // The video ID is case-sensitive; timestamps, tracking, host and URL style are not identity.
+      function youtubeDownloadId(input) {
+        if (typeof input !== 'string') return '';
+        const value = input.trim(), bare = cleanVideoId(value);
+        if (/^[A-Za-z0-9_-]{11}$/.test(bare)) return bare;
+        const parsed = parseYtLink(value);
+        return parsed?.kind === 'video' ? parsed.id : '';
+      }
+
       function escHtml(v) {
         return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       }
@@ -2026,6 +2072,7 @@ SOFTWARE.
     }
 
     async function resumeCoreAudio() {
+      if (_retrySelected) { playTrackAt(activeTrackIndex); return; }
       if (!audio.src) return;
       try { await audio.play(); }
       catch (error) {
@@ -2089,109 +2136,132 @@ SOFTWARE.
     }
 
     // --- PLAYBACK ENGINE ---
-    let _playSeq = 0; // Her yeni track için artar; stale callback'leri iptal eder
-
-    let _streamAttempt = 0;
-    let _currentStreamTrack = null;
+    let _playSeq = 0;
+    let _disposeSource = () => {};
+    let _retrySelected = false;
+    const PLAY_START_LIMIT = 8000;
 
     function playTrackAt(index, queue = null, resumeAt = 0) {
-      const requested=(queue||activePlaylist)[index];if(!requested)return;
-      if(isOffline()&&!isOnDevice(requested)){notify("Bu parça cihazda kayıtlı değil. Çevrimiçi olunca dinleyebilirsin.");return;}
-      saveListeningPosition(true);
-      if(queue)activePlaylist=queue;
-      activeTrackIndex = index;
-      const track = activePlaylist[activeTrackIndex];
-      const seq = ++_playSeq;
-      _streamAttempt = 0;
-      _currentStreamTrack = null;
-
-      if (currentObjectBlobUrl) {
-        URL.revokeObjectURL(currentObjectBlobUrl);
-        currentObjectBlobUrl = null;
-      }
-
-      _updateTrackUI(track);
-
-      (async () => {
-        // Cihazda kayıtlıysa (hangi listeden açılırsa açılsın) kayıtlı dosyayı çal
-        let blob = track.blob || null;
-        if (!blob && downloadedTrackIds.has(track.id)) {
-          const dl = await dbGetTrack(track.id);
-          if (dl && dl.blob) blob = dl.blob;
-        }
-        if (seq !== _playSeq) return;
-        if (blob) {
-          currentObjectBlobUrl = URL.createObjectURL(blob);
-          _doPlay(audio, currentObjectBlobUrl, track, seq, resumeAt);
-          return;
-        }
-        if(isOffline()){notify("Bu parça çevrimdışı çalınamıyor: yerel dosya bulunamadı.");return;}
-        // Canlı akış: adresi her zaman ses sunucusundan (companion) üret
-        if (!track.id || !isRealYtId(track.id)) {
-          if (track.src) { _doPlay(audio, track.src, track, seq, resumeAt); return; }
-          notify("Bu parça çalınamıyor");
-          return;
-        }
-        notify("⏳ Yükleniyor...");
-        _currentStreamTrack = track;
-        const url = await getStreamUrl(track.id, 0);
-        if (seq !== _playSeq) return;
-        _doPlay(audio, url, track, seq, resumeAt);
-      })();
-    }
-
-    // Ses sunucusu hata verirse sessizce sıradaki sunucuyu dene
-    audio.addEventListener('error', async () => {
-      const track = _currentStreamTrack;
-      if (!track || activePlaylist[activeTrackIndex] !== track || isOffline()) return;
-      const seq = _playSeq;
-      _streamAttempt++;
-      dbg('YEDEK', `sunucu değiştiriliyor, deneme ${_streamAttempt + 1}/${COMPANION_ORDER.length}`);
-      if (_streamAttempt >= COMPANION_ORDER.length) {
-        notify("Parça şu an yüklenemedi, sonra tekrar dene");
-        setPlaybackStatus(false);
+      const track = (queue||activePlaylist)[index];
+      if (!track) return;
+      if (isOffline()&&!isOnDevice(track)) {
+        notify('Bu parça cihazda kayıtlı değil. Çevrimiçi olunca dinleyebilirsin.');
         return;
       }
-      const resumeAt = audio.currentTime || 0;
-      const url = await getStreamUrl(track.id, _streamAttempt);
-      if (seq !== _playSeq) return;
-      _doPlay(audio, url, track, seq, resumeAt);
-    });
+      saveListeningPosition(true);
+      if (queue) activePlaylist=queue;
+      activeTrackIndex=index;
+      const seq=++_playSeq;
+      _disposeSource();
+      _retrySelected=false;
+      systemTrack=null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      if (currentObjectBlobUrl) URL.revokeObjectURL(currentObjectBlobUrl);
+      currentObjectBlobUrl=null;
+      setPlaybackStatus(false);
+      isUserScrubbing=false;
+      scrubberInput.value=0;
+      scrubberFill.style.width='0%';
+      miniProgressFill.style.width='0%';
+      labelCurrentTime.textContent='0:00';
+      labelCurrentTime.style.opacity='1';
+      updateLockScreenNowPlaying(track);
+      _updateTrackUI(track);
 
-    function _doPlay(audioEl, url, track, seq, resumeAt = 0) {
-      audioEl.pause();
-      if (audioEl === audio) systemTrack = track;
-      if (audioEl === audio) dbg('SES', `kaynak: ${url.startsWith('blob:') ? 'cihaz (kayıtlı dosya)' : (url.match(/yt-comp\d/) || [url.slice(0,50)])[0]} "${(track && track.title || '').slice(0,40)}"`);
-      audioEl.src = url;
-      audioEl.load();
-
-      // canplay'i bekle (max 8 sn) - özellikle ilk açılışta gecikmeyi maskeler
-      const onCanPlay = () => {
-        if (seq !== _playSeq) return;
-        audioEl.removeEventListener('canplay', onCanPlay);
-        clearTimeout(playTimeout);
-        if (resumeAt > 1 && Number.isFinite(audioEl.duration)) {
-          try { audioEl.currentTime = Math.min(resumeAt, Math.max(0, audioEl.duration - .3)); } catch {}
+      const start=(blob)=>{
+        if (seq!==_playSeq) return;
+        if (blob) {
+          currentObjectBlobUrl=URL.createObjectURL(blob);
+          _doPlay(currentObjectBlobUrl,track,seq,resumeAt);
+          return;
         }
-        const p = audioEl.play();
-        if (p) p.then(() => {
-          if (seq !== _playSeq || audioEl.paused) return;
-          renderPlayerUpNext();
-          preloadNext();
-        }).catch(err => {
-          console.warn("Playback error:", err);
-          // Bir kez daha dene (iOS gesture token timeout'u)
-          setTimeout(() => { if (seq === _playSeq) audioEl.play().catch(() => {}); }, 400);
-        });
+        if (isOffline()) { notify('Bu parça çevrimdışı çalınamıyor: yerel dosya bulunamadı.'); return; }
+        if (!youtubeDownloadId(track.id)) {
+          if (track.src) _doPlay(track.src,track,seq,resumeAt);
+          else notify('Bu parça çalınamıyor.');
+          return;
+        }
+        notify('Yükleniyor…');
+        playStream(track,seq,resumeAt);
       };
-      audioEl.addEventListener('canplay', onCanPlay, { once: true });
+      const key=youtubeDownloadId(track.id);
+      if (track.blob) start(track.blob);
+      else if (downloadedTrackIds.has(track.id)||key&&downloadedTrackIds.has(key))
+        dbGetTrack(track.id).then(record=>start(record?.blob));
+      else start(null); // Set the stream and call play in the same tap, before any await.
+    }
 
-      // 8 saniyede hâlâ canplay gelmediyse yine de play dene (buffering başlamış olabilir)
-      const playTimeout = setTimeout(() => {
-        if (seq !== _playSeq) return;
-        audioEl.removeEventListener('canplay', onCanPlay);
-        audioEl.play().catch(() => {});
-      }, 8000);
+    function playStream(track,seq,resumeAt,attempt=0) {
+      if (seq!==_playSeq) return;
+      if (isOffline()||attempt>=COMPANION_ORDER.length) {
+        _retrySelected=true;
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+        setPlaybackStatus(false);
+        notify(isOffline()?'Bağlantı kesildi. Bağlanınca tekrar dene.':'Parça yüklenemedi. Tekrar denemek için Oynat’a dokun.');
+        return;
+      }
+      const key=youtubeDownloadId(track.id);
+      const raw=buildStreamUrl(key,COMPANION_INSTANCES[COMPANION_ORDER[attempt]]);
+      const cached=_finalUrlCache.get(raw);
+      const url=cached&&cached.exp-Date.now()>10*60*1000?cached.url:raw;
+      _doPlay(url,track,seq,resumeAt,position=>{
+        if (url!==raw) _finalUrlCache.delete(raw);
+        dbg('YEDEK', key+' diğer ses sunucusuna geçiliyor ('+(attempt+1)+')');
+        playStream(track,seq,position,attempt+1);
+      });
+    }
+
+    function _doPlay(url,track,seq,resumeAt=0,onUnavailable=null) {
+      _disposeSource();
+      audio.pause();
+      systemTrack=track;
+      dbg('SES','kaynak: '+(url.startsWith('blob:')?'cihaz':new URL(url,location.href).hostname)+' '+(track.title||'').slice(0,40));
+      let active=true, started=false, timer;
+      const current=()=>active&&seq===_playSeq;
+      const dispose=()=>{
+        active=false;
+        clearTimeout(timer);
+        audio.removeEventListener('playing',onPlaying);
+        audio.removeEventListener('loadedmetadata',onMetadata);
+        audio.removeEventListener('error',onError);
+      };
+      const fail=()=>{
+        if (!current()) return;
+        const position=started&&Number.isFinite(audio.currentTime)?audio.currentTime:resumeAt;
+        dispose();
+        if (onUnavailable) onUnavailable(position);
+        else {
+          _retrySelected=true;
+          setPlaybackStatus(false);
+          notify('Parça oynatılamadı. Tekrar denemek için Oynat’a dokun.');
+        }
+      };
+      const onError=()=>{ if (audio.error) fail(); };
+      const onPlaying=()=>{ if(current()){started=true;clearTimeout(timer);} };
+      const onMetadata=()=>{
+        if (current()&&resumeAt>1&&Number.isFinite(audio.duration)) {
+          try { audio.currentTime=Math.min(resumeAt,Math.max(0,audio.duration-.3)); } catch {}
+        }
+      };
+      _disposeSource=dispose;
+      audio.addEventListener('loadedmetadata',onMetadata,{once:true});
+      audio.addEventListener('playing',onPlaying,{once:true});
+      audio.addEventListener('error',onError);
+      audio.src=url;
+      audio.load();
+      timer=setTimeout(fail,PLAY_START_LIMIT);
+      const playing=audio.play();
+      if (playing) playing.catch(error=>{
+        if (!current()||error.name==='AbortError') return;
+        if (error.name==='NotAllowedError') {
+          clearTimeout(timer);
+          notify('Başlatmak için Oynat’a dokun.');
+        } else fail();
+      });
     }
 
     function _updateTrackUI(track) {
@@ -2214,19 +2284,21 @@ SOFTWARE.
         favCurrentIcon.setAttribute('fill', isFav ? 'var(--accent-red)' : 'none');
         favCurrentIcon.setAttribute('stroke', isFav ? 'var(--accent-red)' : 'currentColor');
       });
-      dbGetAllDownloads().then(downloads => {
-        const dl = downloads.find(d => d.id === track.id);
-        btnDownloadCurrent.classList.toggle('downloaded', !!dl);
+      btnDownloadCurrent.classList.toggle('downloaded',isOnDevice(track));
+      dbGetTrack(track.id).then(saved => {
+        if (activePlaylist[activeTrackIndex] === track)
+          btnDownloadCurrent.classList.toggle('downloaded',Boolean(track.blob || saved?.blob?.size));
       });
     }
 
     function preloadNext() {
       if(isOffline())return;
+      if(activePlaylist.length<2)return;
       const nextIdx = (activeTrackIndex + 1) % activePlaylist.length;
       const next = activePlaylist[nextIdx];
       if (!next) return;
       (async () => {
-        if (next.blob || downloadedTrackIds.has(next.id)) return; // kayıtlıysa önceden yüklemeye gerek yok
+        if (next.blob || downloadedTrackIds.has(next.id) || downloadedTrackIds.has(youtubeDownloadId(next.id))) return; // kayıtlıysa önceden yüklemeye gerek yok
         // Sadece adresi önceden çöz; ikinci <audio> ile tüm şarkıyı indirmek sarmayla bant genişliği yarıştırıyordu
         if (next.id && isRealYtId(next.id)) await getStreamUrl(next.id);
       })();
@@ -2234,7 +2306,7 @@ SOFTWARE.
 
     function togglePlay() {
       if (!audio.src) {
-        playTrackAt(0);
+        playTrackAt(activeTrackIndex);
         return;
       }
       if (audio.paused) resumeCoreAudio();
@@ -2279,6 +2351,8 @@ SOFTWARE.
       rememberListeningTrack(systemTrack);
       setPlaybackStatus(true);
       syncPosition();
+      renderPlayerUpNext();
+      preloadNext();
     });
     audio.addEventListener('ratechange', syncPosition);
     audio.addEventListener('loadedmetadata', () => {
@@ -2531,7 +2605,7 @@ SOFTWARE.
 
     // --- RENDER CARD ROWS ---
     function createRow(track, list = activePlaylist) {
-      const isDl = downloadedTrackIds.has(track.id) || Boolean(track.blob);
+      const isDl = isOnDevice(track);
       registerTrack(track);
       const item = document.createElement('div');
       item.dataset.trackId = track.id;
@@ -2651,7 +2725,7 @@ SOFTWARE.
     }
     function setHistoryCover(img, track) { assignCover(img, {...track, cover: safeHistoryUrl(track.cover, true) || COVER_FALLBACK}); }
     function playFromHistory(row, resume = false) {
-      if (navigator.onLine === false && !downloadedTrackIds.has(row.track.id)) {
+      if (navigator.onLine === false && !isOnDevice(row.track)) {
         notify('Bu parça indirilmemiş. Dinlemek için internet bağlantısı gerekiyor.');
         return;
       }
@@ -2715,7 +2789,7 @@ SOFTWARE.
 
     let relatedRequest;
     const isOffline = () => navigator.onLine === false;
-    const isOnDevice = t => Boolean(t && (t.blob || downloadedTrackIds.has(t.id)));
+    const isOnDevice = t => Boolean(t && (t.blob || downloadedTrackIds.has(t.id) || downloadedTrackIds.has(youtubeDownloadId(t.id))));
     const musicStop = new Set(['official','music','audio','video','youtube','lyrics','records','live','version','the','and','feat','topic','müzik','klip','dinle']);
     const musicWords = s => (String(s||'').toLocaleLowerCase('tr').match(/\p{L}[\p{L}\p{N}]{2,}/gu)||[]).filter(w=>!musicStop.has(w));
     function validMusic(v, track) {
@@ -2946,23 +3020,40 @@ SOFTWARE.
       return null;
     }
 
-    const _downloadsInFlight = new Set();
+    const _downloadsInFlight = new Map();
     async function triggerDownload(id, trackObj = null, opts = {}) {
-        id = cleanVideoId(id) || id;
-        let track = trackObj || TRACK_REGISTRY.get(id)
-                   || activePlaylist.find(t => t.id === id)
-                   || CURATED_FEED.find(t => t.id === id);
-        if (!track) return 'yok';
-        track = { ...track, id };
-
-        if (downloadedTrackIds.has(id) || (await dbGetTrack(id))) {
+      const key = youtubeDownloadId(id) || youtubeDownloadId(trackObj?.id) || youtubeDownloadId(trackObj?.sourceUrl);
+      if (!key) return 'yok';
+      const track = trackObj || TRACK_REGISTRY.get(key) ||
+        activePlaylist.find(t => youtubeDownloadId(t.id) === key) ||
+        CURATED_FEED.find(t => youtubeDownloadId(t.id) === key);
+      if (!track) return 'yok';
+      const existing = _downloadsInFlight.get(key);
+      if (existing) {
+        const outcome = await existing;
+        return outcome === 'ok' ? 'var' : outcome;
+      }
+      const run = () => downloadToDevice({...track,id:key},opts);
+      // A supported Web Lock prevents a second tab fetching while the first tab saves.
+      const job = navigator.locks?.request
+        ? navigator.locks.request('muzik-download:youtube:'+key,run)
+        : run();
+      _downloadsInFlight.set(key,job);
+      try { return await job; }
+      finally { _downloadsInFlight.delete(key); }
+    }
+    async function downloadToDevice(track, opts) {
+        const id = track.id;
+        if ((await dbGetTrack(id))?.blob?.size) {
           downloadedTrackIds.add(id);
-          if (!opts.quiet) notify(`"${track.title}" zaten cihazda kayıtlı ✅`);
+          if (!opts.quiet) notify('Bu parça zaten cihazda kayıtlı.');
           return 'var';
         }
-        if(isOffline()){if(!opts.quiet)notify('İndirmek için internet bağlantısı gerekiyor.');return 'çevrimdışı';}
-        if (_downloadsInFlight.has(id)) return 'sürüyor';
-        _downloadsInFlight.add(id);
+        downloadedTrackIds.delete(id);
+        if (isOffline()) {
+          if (!opts.quiet) notify('İndirmek için internet bağlantısı gerekiyor.');
+          return 'çevrimdışı';
+        }
 
         if (!opts.quiet) notify(`"${track.title}" indiriliyor... ⏳`);
         dbg('İNDİR', `başladı: ${track.id} "${(track.title||'').slice(0,40)}"`);
@@ -2999,8 +3090,6 @@ SOFTWARE.
           if (!opts.quiet) notify("İndirme tamamlanamadı. Tekrar dene.");
           dbg('İNDİR', `HATA: ${track.id} ${e && e.message}`);
           return 'hata';
-        } finally {
-          _downloadsInFlight.delete(id);
         }
       }
 
@@ -3384,7 +3473,7 @@ SOFTWARE.
       if(isOffline()){notify("Toplu indirmek için internet bağlantısı gerekiyor.");return;}
       dlAllRunning=true;
       const seen = new Set();
-      const tracks = (await getTracksForTarget(name)).filter(t => { const k = cleanVideoId(t.id); if (!isRealYtId(k) || seen.has(k)) return false; seen.add(k); return true; });
+      const tracks = (await getTracksForTarget(name)).filter(t => { const k = youtubeDownloadId(t.id) || youtubeDownloadId(t.sourceUrl); if (!k || seen.has(k)) return false; seen.add(k); return true; });
       const st = document.getElementById('dlAllStatus');
       const total = tracks.length; let done = 0, ok = 0, skip = 0, fail = 0;
       if (!total) {dlAllRunning=false;notify('Bu listede indirilecek YouTube şarkısı yok');return;}
