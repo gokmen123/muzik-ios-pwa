@@ -1062,8 +1062,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.26">
-  <script src="appearance.js?v=0.7.26"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.27">
+  <script src="appearance.js?v=0.7.27"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1267,7 +1267,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.26 iOS">v0.7.26 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.27 iOS">v0.7.27 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1604,7 +1604,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.26';
+    const APP_VERSION = '0.7.27';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2309,9 +2309,25 @@ SOFTWARE.
       }
     }
 
+    // Some iOS AAC sources report exactly twice the length of the audio data.
+    // Match against known YouTube metadata; never halve an unknown or imported file.
+    function playbackDuration(track=systemTrack, reported=audio.duration) {
+      if(!Number.isFinite(reported)||reported<=0)return 0;
+      if(!track||!(youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl))||track.applePreview)return reported;
+      const formatted=typeof track.duration==='string'&&/^\d{1,3}:(?:[0-5]\d:)?[0-5]\d$/.test(track.duration)
+        ? track.duration.split(':').reduce((n,part)=>n*60+Number(part),0) : 0;
+      const known=Number(track.durationSec)||formatted;
+      if(known>=30&&Math.abs(reported/2-known)<=Math.max(1.5,known*.0075))return reported/2;
+      return reported;
+    }
+    function safeResumeAt(track,position,reported) {
+      const duration=playbackDuration(track,reported);
+      return Number.isFinite(position)&&position>=0&&(!duration||position<duration-.3)?position:0;
+    }
+
     function syncPosition() {
       if (!systemMedia?.setPositionState) return;
-      const duration = audio.duration;
+      const duration = playbackDuration();
       if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(audio.currentTime)) return;
       try {
         systemMedia.setPositionState({
@@ -2422,7 +2438,7 @@ SOFTWARE.
     }
 
     // --- PLAYBACK ENGINE ---
-    let _playSeq = 0;
+    let _playSeq = 0, _finishedPlaySeq = -1;
     let _disposeSource = () => {};
     let _retrySelected = false;
     const PLAY_START_LIMIT = 4500;
@@ -2559,8 +2575,9 @@ SOFTWARE.
       const onError=()=>{ if (audio.error) fail(); };
       const onPlaying=()=>{ if(current()){started=true;clearTimeout(timer);} };
       const onMetadata=()=>{
-        if (current()&&resumeAt>.05&&Number.isFinite(audio.duration)) {
-          try { audio.currentTime=Math.min(resumeAt,Math.max(0,audio.duration-.3)); } catch {}
+        if (current()&&resumeAt>.05) {
+          const target=safeResumeAt(track,resumeAt,audio.duration);
+          if(target>.05)try { audio.currentTime=target; } catch {}
         }
       };
       _disposeSource=dispose;
@@ -2644,8 +2661,9 @@ SOFTWARE.
     function prevTrack(){if(audio.currentTime>3)audio.currentTime=0;else stepTrack(-1);}
 
     function seekRelative(sec) {
-      if (audio.duration && isFinite(audio.duration)) {
-        const target = Math.max(0, Math.min(audio.duration - 1, audio.currentTime + sec));
+      const duration=playbackDuration();
+      if (duration>0) {
+        const target = Math.max(0, Math.min(duration - 1, audio.currentTime + sec));
         _safSeek(target);
         syncPosition();
       }
@@ -2653,11 +2671,18 @@ SOFTWARE.
 
     audio.addEventListener('timeupdate', () => {
       const cur = audio.currentTime;
-      const dur = audio.duration || 1;
-      const pct = (cur / dur) * 100;
+      const duration=playbackDuration();
+      if (!audio.paused&&!audio.seeking&&duration>0&&duration<audio.duration&&cur>=duration) {
+        finishCurrentTrack();
+        return;
+      }
+      const pct = Math.min(100,(cur / (duration || 1)) * 100);
       miniProgressFill.style.width = pct + '%';
-      scrubberFill.style.width = pct + '%';
-      labelCurrentTime.textContent = timeFormat(cur);
+      if(!isUserScrubbing) {
+        scrubberInput.value=pct;
+        scrubberFill.style.width=pct+'%';
+        labelCurrentTime.textContent=timeFormat(Math.min(cur,duration||cur));
+      }
       syncPosition();
       saveListeningPosition(false);
     });
@@ -2675,15 +2700,24 @@ SOFTWARE.
       preloadNext();
     });
     audio.addEventListener('ratechange', syncPosition);
-    audio.addEventListener('loadedmetadata', () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) labelTotalTime.textContent = timeFormat(audio.duration);
+    const showPlaybackDuration=()=>{
+      const duration=playbackDuration();
+      if(duration>0)labelTotalTime.textContent=timeFormat(duration<audio.duration?Math.round(duration):duration);
       syncPosition();
-    });
+    };
+    audio.addEventListener('loadedmetadata',showPlaybackDuration);
+    audio.addEventListener('durationchange',showPlaybackDuration);
     audio.addEventListener('pause', () => setPlaybackStatus(false));
-    audio.addEventListener('ended', () => {
-      saveListeningPosition(true, true);
+    function finishCurrentTrack() {
+      if (_finishedPlaySeq===_playSeq)return;
+      _finishedPlaySeq=_playSeq;
+      _retrySelected=true;
+      audio.pause();
+      setPlaybackStatus(false);
+      saveListeningPosition(true,true);
       stepTrack(1,true);
-    });
+    }
+    audio.addEventListener('ended',finishCurrentTrack);
 
     // --- DÜZGÜN VE KESİNTİSİZ SARMA (SMOOTH SEEK ENGINE) ---
     let isUserScrubbing = false;
@@ -2693,8 +2727,9 @@ SOFTWARE.
       isUserScrubbing = true;
       const pct = parseFloat(e.target.value);
       scrubberFill.style.width = pct + '%';
-      if (audio.duration && isFinite(audio.duration)) {
-        const target = (pct / 100) * audio.duration;
+      const duration=playbackDuration();
+      if (duration>0) {
+        const target = (pct / 100) * duration;
         labelCurrentTime.textContent = timeFormat(target);
       }
     });
@@ -2704,8 +2739,9 @@ SOFTWARE.
       if (!isUserScrubbing) return;
       isUserScrubbing = false;
       const pct = parseFloat(scrubberInput.value) / 100;
-      if (audio.duration && isFinite(audio.duration)) {
-        const targetSec = pct * audio.duration;
+      const duration=playbackDuration();
+      if (duration>0) {
+        const targetSec = pct * duration;
         _performSmoothSeek(targetSec);
       }
     }
@@ -2720,7 +2756,7 @@ SOFTWARE.
       const wantsPlayback=!audio.paused||isTrackPlaying;
       const seq=_playSeq, generation=++_seekGeneration, source=audio.src;
       const before=audio.currentTime;
-      const duration=audio.duration;
+      const duration=playbackDuration();
       if(Number.isFinite(duration)&&duration>0)targetSec=Math.min(targetSec,Math.max(0,duration-.5));
       try{audio.currentTime=targetSec;}catch{return;}
       syncPosition();
@@ -3187,7 +3223,8 @@ SOFTWARE.
         artist: String(track.artist || '').slice(0,120),
         cover: safeHistoryUrl(track.cover, true) || COVER_FALLBACK,
         src: isRealYtId(track.id) ? '' : safeHistoryUrl(track.src),
-        duration: typeof track.duration === 'string' ? track.duration.slice(0,15) : ''
+        duration: typeof track.duration === 'string' ? track.duration.slice(0,15) : '',
+        durationSec:Number.isFinite(track.durationSec)?track.durationSec:0
       };
     }
     function persistListening() {
@@ -3198,23 +3235,26 @@ SOFTWARE.
     function rememberListeningTrack(track) {
       if (!track?.id || historySeq === _playSeq) return;
       historySeq = _playSeq;
-      historyItem = {track:compactListeningTrack(track), position:Math.max(0,audio.currentTime || 0),
-        duration:Number.isFinite(audio.duration) ? audio.duration : 0, completed:false};
+      const duration=playbackDuration();
+      historyItem = {track:compactListeningTrack(track), position:Math.min(duration||Infinity,Math.max(0,audio.currentTime||0)),
+        duration, completed:false};
       listening = [historyItem, ...listening.filter(row => row.track.id !== historyItem.track.id)].slice(0, LISTENING_LIMIT);
       persistListening();
     }
     function saveListeningPosition(force = false, finished = false) {
       if (!historyItem || historySeq !== _playSeq || systemTrack?.id !== historyItem.track.id ||
         (!force && (audio.seeking || Date.now() - savedHistoryAt < 2000))) return;
-      if (!Number.isFinite(audio.currentTime) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-      historyItem.duration = audio.duration;
-      historyItem.position = Math.min(audio.duration, Math.max(0,audio.currentTime));
+      const duration=playbackDuration();
+      if (!Number.isFinite(audio.currentTime)||duration<=0)return;
+      historyItem.duration=duration;
+      historyItem.position=Math.min(duration,Math.max(0,audio.currentTime));
       historyItem.completed = Boolean(finished || audio.ended);
       persistListening();
     }
     function resumeEligible(e) {
-      return !e.completed && Number.isFinite(e.position) && Number.isFinite(e.duration) && e.position >= 3 &&
-        e.duration - e.position >= Math.max(1.5,Math.min(10,e.duration * .05));
+      const duration=playbackDuration(e.track,e.duration);
+      return !e.completed&&Number.isFinite(e.position)&&e.position>=3&&
+        duration-e.position>=Math.max(1.5,Math.min(10,duration*.05));
     }
     function setHistoryCover(img, track) { assignCover(img, {...track, cover: safeHistoryUrl(track.cover, true) || COVER_FALLBACK}); }
     function playFromHistory(row, resume = false) {
@@ -3222,12 +3262,15 @@ SOFTWARE.
         notify('Bu parça indirilmemiş. Dinlemek için internet bağlantısı gerekiyor.');
         return;
       }
-      if (resume && systemTrack?.id === row.track.id && !audio.paused && !audio.ended) {
+      const at=resume?safeResumeAt(row.track,row.position,row.duration):0;
+      const currentDuration=playbackDuration();
+      if (resume&&at>0&&systemTrack?.id===row.track.id&&!audio.paused&&!audio.ended&&
+        (!currentDuration||audio.currentTime<currentDuration)) {
         openFullPlayer();
         return;
       }
       const q = [row.track, ...listening.filter(x => x.track.id !== row.track.id).map(x => x.track)];
-      playTrackAt(0, q, resume ? row.position : 0);
+      playTrackAt(0, q, at);
     }
     let renderedRecent = '';
     function renderListeningHome() {
