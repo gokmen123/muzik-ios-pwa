@@ -72,7 +72,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.22/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.23/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -643,6 +643,74 @@ async function run(engine,url){
    try{assert.equal(await p.evaluate(async u=>Boolean(await fetchBlobWithStall(u)),fixture),false);}
    finally{await p.unroute(fixture);}
  });
+ await test(engine,'Basılı tutma açılır; kaydırma ve parmak çekme parça başlatmaz; yeni listeye ekler',async()=>{
+   const pg=await c.newPage();
+   try{
+     await pg.goto(url,{waitUntil:'domcontentloaded'});await wait(pg,()=>!!db);
+     await pg.evaluate(async bytes=>{
+       const t={id:'QA_SHEET001',title:'Menü parçası',artist:'QA'};
+       await dbSaveOfflineTrack(t,new Blob([new Uint8Array(bytes)],{type:'audio/wav'}));
+       await refreshDownloadedIds();
+     },[...a.buffer]);
+     await tab(pg,'tabDownloads');
+     const row=pg.locator('#offlineDownloadsList [data-track-id="QA_SHEET001"]');
+     await row.waitFor();
+     const sheet=pg.locator('#trackActionsSheet');
+     const gesture=(type,x,y)=>row.evaluate((e,{type,x,y})=>e.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:7,isPrimary:true,clientX:x,clientY:y})),{type,x,y});
+     await gesture('pointerdown',60,220);await gesture('pointermove',61,248);await pg.waitForTimeout(580);
+     assert.equal(await sheet.evaluate(x=>x.open),false);
+     await gesture('pointerup',61,248);
+     await gesture('pointerdown',60,220);
+     await sheet.waitFor();
+     await gesture('pointerup',60,220);
+     await row.evaluate(e=>e.click());
+     assert.notEqual(await pg.locator('#playerTitle').textContent(),'Menü parçası');
+     assert.equal(await sheet.locator('h2').textContent(),'Menü parçası');
+     await sheet.getByRole('button',{name:'Çalma listesine ekle',exact:true}).click();
+     await sheet.getByRole('textbox',{name:'Yeni liste adı'}).fill('Basılı Menü QA');
+     await sheet.getByRole('button',{name:'Oluştur',exact:true}).click();
+     await wait(pg,()=>!document.getElementById('trackActionsSheet').open);
+     assert.deepEqual(await pg.evaluate(async()=>(await dbGetAllPlaylists()).find(p=>p.name==='Basılı Menü QA').tracks.map(t=>t.id)),['QA_SHEET001']);
+     await row.getByRole('button',{name:'Parça işlemleri: Menü parçası',exact:true}).click();
+     await sheet.getByRole('button',{name:'Çalma listesine ekle',exact:true}).click();
+     assert.equal(await sheet.getByRole('button',{name:'Basılı Menü QA · Listede var',exact:true}).isDisabled(),true);
+     await sheet.getByRole('button',{name:'Vazgeç',exact:true}).click();
+   }finally{await pg.close();}
+ });
+ await test(engine,'Parça menüsünden silme onay ister; listeden çıkarmak indirmeyi bozmaz',async()=>{
+   const pg=await c.newPage();
+   try{
+     await pg.goto(url,{waitUntil:'domcontentloaded'});await wait(pg,()=>!!db);
+     const saved=await pg.evaluate(async bytes=>{
+       const t={id:'QA_SHEET002',title:'Menü silme QA',artist:'QA'};
+       return await dbSaveOfflineTrack(t,new Blob([new Uint8Array(bytes)],{type:'audio/wav'}))&&await dbSavePlaylist('Çıkarma QA',[t])&&await dbSavePlaylist('Korunan QA',[t]);
+     },[...a.buffer]);
+     assert.ok(saved);
+     await pg.evaluate(()=>refreshDownloadedIds());
+     await tab(pg,'tabLibrary');
+     await pg.locator('.custom-playlist-card').filter({hasText:'Çıkarma QA'}).click();
+     const sheet=pg.locator('#trackActionsSheet'),remove=pg.locator('#removeDownloadDialog');
+     await pg.locator('#libraryTracksList .track-menu-trigger').first().click();
+     await sheet.getByRole('button',{name:'Listeden çıkar',exact:true}).click();
+     await sheet.getByRole('button',{name:'Listeden çıkarmayı onayla',exact:true}).click();
+     await wait(pg,()=>!document.getElementById('trackActionsSheet').open);
+     assert.ok(await pg.evaluate(async()=>!!(await dbGetTrack('QA_SHEET002'))?.blob));
+     assert.equal(await pg.evaluate(async()=>(await dbGetAllPlaylists()).find(x=>x.name==='Çıkarma QA').tracks.length),0);
+     await tab(pg,'tabDownloads');
+     const row=pg.locator('#offlineDownloadsList [data-track-id="QA_SHEET002"]');
+     await row.locator('.track-menu-trigger').click();
+     await sheet.getByRole('button',{name:'Cihazdan sil',exact:true}).click();
+     await remove.waitFor();
+     await remove.getByRole('button',{name:'Vazgeç',exact:true}).click();
+     assert.ok(await pg.evaluate(async()=>!!(await dbGetTrack('QA_SHEET002'))?.blob));
+     await row.locator('.track-menu-trigger').click();
+     await sheet.getByRole('button',{name:'Cihazdan sil',exact:true}).click();
+     await remove.getByRole('button',{name:'Cihazdan sil',exact:true}).click();
+     await wait(pg,()=>!document.getElementById('removeDownloadDialog').open);
+     assert.equal(await pg.evaluate(()=>dbGetTrack('QA_SHEET002')),null);
+     assert.equal(await pg.evaluate(async()=>(await dbGetAllPlaylists()).find(x=>x.name==='Korunan QA').tracks.length),1);
+   }finally{await pg.close();}
+ });
  await test(engine,'Normal indirme yedeği çağırmıyor; yavaş dosya ve boş bekleme yedeğe geçiyor',async()=>{
    const result=await p.evaluate(async()=>{
      const src=window.fetch, cases=['fast','trickle','no-headers','backup-fails','offline'], out=[];
@@ -700,7 +768,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.22: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.23: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -713,13 +781,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v33')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v33');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.22 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v34')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v34');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.23 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.22/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.23/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

@@ -977,9 +977,31 @@
     .online-player-fallback p { margin:10px 0; line-height:1.45; font-size:14px; }
     .online-player-fallback iframe { display:block; width:100%; height:max(200px, min(52vw, 290px)); border:0; border-radius:10px; background:#111; }
     .online-player-fallback a { display:inline-block; color:inherit; text-decoration:underline; padding:12px 0 4px; }
+    .track-item { -webkit-touch-callout:none; user-select:none; touch-action:pan-y; }
+    :root:is([data-layout="gallery"],[data-layout="flow"]) #homeFeedList .track-actions-box [data-dl] { display:none; }
+    :root[data-layout="flow"] #homeFeedList .track-item { touch-action:auto; }
+    .btn-track-action.track-menu-trigger { width:36px; height:36px; flex:0 0 36px; font-size:20px; font-weight:700; }
+    .track-sheet { position:fixed; inset:auto 0 0; margin:0 auto; box-sizing:border-box; width:min(100%,520px);
+      max-height:80dvh; overflow:auto; padding:8px 15px max(12px,env(safe-area-inset-bottom));
+      color:var(--text-main,#162238); background:var(--bg,#fff); border:1px solid color-mix(in srgb,currentColor 20%,transparent);
+      border-radius:23px 23px 0 0; box-shadow:0 -8px 40px rgba(0,0,0,.22); }
+    .track-sheet::backdrop { background:rgba(0,0,0,.48); }
+    .track-sheet-grabber { width:32px; height:4px; margin:1px auto 9px; border-radius:6px; background:currentColor; opacity:.3; }
+    .track-sheet header { display:flex; align-items:center; gap:11px; padding:3px 0 12px; }
+    .track-sheet header > div { min-width:0; }
+    .track-sheet header img { width:44px; height:44px; border-radius:9px; object-fit:cover; flex:none; }
+    .track-sheet h2 { font-size:17px; margin:0; overflow-wrap:anywhere; }
+    .track-sheet header p,.track-sheet-note { margin:4px 0 0; color:var(--text-sub); font-size:13px; }
+    .track-sheet button { display:block; min-height:46px; width:100%; padding:8px 10px; border:0; color:inherit;
+      background:transparent; text-align:left; font:inherit; border-top:1px solid color-mix(in srgb,currentColor 16%,transparent); }
+    .track-sheet button.is-danger { color:#cf4056; }
+    .track-sheet button.track-sheet-close { text-align:center; font-weight:700; border-radius:11px; margin-top:6px; background:color-mix(in srgb,currentColor 8%,transparent); }
+    .track-sheet form { display:flex; gap:8px; align-items:center; margin:7px 0; }
+    .track-sheet form input { min-width:0; flex:1; border:1px solid var(--text-sub); padding:10px; border-radius:9px; background:transparent; color:inherit; font:inherit; }
+    .track-sheet form button { width:auto; border:1px solid var(--text-sub); border-radius:9px; white-space:nowrap; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.22">
-  <script src="appearance.js?v=0.7.22"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.23">
+  <script src="appearance.js?v=0.7.23"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1157,7 +1179,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.22 iOS">v0.7.22 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.23 iOS">v0.7.23 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1479,9 +1501,18 @@ SOFTWARE.
     <button type="button" id="cancelRemoveDownload">Vazgeç</button>
     <button type="button" id="confirmRemoveDownload">Cihazdan sil</button>
   </dialog>
+  <dialog class="track-sheet" id="trackActionsSheet" aria-labelledby="trackSheetTitle">
+    <div class="track-sheet-grabber" aria-hidden="true"></div>
+    <header>
+      <img id="trackSheetCover" alt="">
+      <div><h2 id="trackSheetTitle">Parça işlemleri</h2><p id="trackSheetArtist"></p></div>
+    </header>
+    <div id="trackSheetBody"></div>
+    <button type="button" class="track-sheet-close" id="trackSheetClose">Vazgeç</button>
+  </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.22';
+    const APP_VERSION = '0.7.23';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2725,8 +2756,140 @@ SOFTWARE.
       });
     }
 
+    function actionTrackKey(track) {
+      return youtubeDownloadId(track?.id)||youtubeDownloadId(track?.sourceUrl)||track?.id||'';
+    }
+
+    function editPlaylistTrack(name,track,mode) {
+      return new Promise(resolve=>{
+        if(!db?.objectStoreNames.contains('playlists'))return resolve('error');
+        try{
+          const tx=db.transaction('playlists','readwrite'),store=tx.objectStore('playlists');
+          let result='error';
+          tx.oncomplete=()=>resolve(result);tx.onabort=tx.onerror=()=>resolve('error');
+          const req=store.get(name);
+          req.onsuccess=()=>{
+            const old=req.result;
+            if(!old&&mode!=='create')return;
+            if(old&&mode==='create'){result='exists';return;}
+            const tracks=old?.tracks||[], key=actionTrackKey(track);
+            if(!key)return;
+            if(mode==='remove'){
+              const next=tracks.filter(t=>actionTrackKey(t)!==key);
+              if(next.length===tracks.length)return;
+              store.put({...old,tracks:next,updatedAt:Date.now()});
+            }else{
+              if(tracks.some(t=>actionTrackKey(t)===key)){result='exists';return;}
+              const {blob,buf,...record}=track;
+              store.put({...old,name,tracks:[...tracks,{...record,id:key}],updatedAt:Date.now()});
+            }
+            result='ok';
+          };
+        }catch{resolve('error');}
+      });
+    }
+
+    function bindTrackActions(row,track,options) {
+      let pointer=null,timer=null,fromX=0,fromY=0,blockClickUntil=0;
+      const stop=()=>{clearTimeout(timer);timer=null;pointer=null;};
+      const open=()=>{
+        stop();blockClickUntil=Date.now()+850;
+        openTrackSheet(track,options);
+      };
+      const fromButton=e=>Boolean(e.target.closest?.('button'));
+      row.addEventListener('pointerdown',e=>{
+        if(fromButton(e)||!e.isPrimary||e.pointerType==='mouse')return;
+        stop();pointer=e.pointerId;fromX=e.clientX;fromY=e.clientY;
+        timer=setTimeout(open,500);
+      });
+      row.addEventListener('pointermove',e=>{
+        if(e.pointerId===pointer&&Math.hypot(e.clientX-fromX,e.clientY-fromY)>10)stop();
+      });
+      for(const type of ['pointercancel','pointerup','pointerleave','lostpointercapture'])
+        row.addEventListener(type,stop);
+      row.addEventListener('contextmenu',e=>{
+        if(fromButton(e))return;
+        e.preventDefault();
+        if(!document.getElementById('trackActionsSheet').open)open();
+      });
+      row.addEventListener('keydown',e=>{
+        if(e.target!==row||!(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'))return;
+        e.preventDefault();open();
+      });
+      row.addEventListener('click',e=>{
+        if(Date.now()<blockClickUntil&&!fromButton(e)){e.preventDefault();e.stopImmediatePropagation();}
+      },true);
+      const more=document.createElement('button');
+      more.type='button';more.className='btn-track-action track-menu-trigger';more.textContent='⋯';
+      more.setAttribute('aria-label','Parça işlemleri: '+track.title);
+      more.setAttribute('aria-haspopup','dialog');
+      more.addEventListener('click',e=>{e.stopPropagation();open();});
+      row.querySelector('.track-actions-box').append(more);
+    }
+
+    function openTrackSheet(track,{playlistName=null}={}) {
+      const sheet=document.getElementById('trackActionsSheet');
+      const body=document.getElementById('trackSheetBody');
+      const close=document.getElementById('trackSheetClose');
+      const renderId=String(Number(sheet.dataset.renderId||0)+1);
+      const current=()=>sheet.open&&sheet.dataset.renderId===renderId;
+      sheet.dataset.renderId=renderId;
+      document.getElementById('trackSheetTitle').textContent=track.title||'Parça';
+      document.getElementById('trackSheetArtist').textContent=track.artist||'';
+      assignCover(document.getElementById('trackSheetCover'),track);
+      close.onclick=()=>sheet.close();
+      function action(label,handler,danger=false){
+        const button=document.createElement('button');
+        button.type='button';button.textContent=label;
+        if(danger)button.classList.add('is-danger');
+        button.addEventListener('click',handler);
+        body.append(button);
+        return button;
+      }
+      function note(text){
+        const el=document.createElement('p');
+        el.className='track-sheet-note';el.textContent=text;body.append(el);
+      }
+      const refresh=()=>{if (document.getElementById('tabLibrary').classList.contains('active'))void renderLibraryView();};
+      async function save(name,mode){
+        const result=await editPlaylistTrack(name,track,mode);
+        if(!current())return;
+        if(result!=='ok'){status.textContent=result==='exists'?'Bu ad kullanılıyor veya parça listede zaten var.':'Liste değişikliği kaydedilemedi.';return;}
+        sheet.close();refresh();
+        notify(mode==='remove'?'Parça listeden çıkarıldı; cihazdaki dosya duruyor.':'Parça çalma listesine eklendi.');
+      }
+      let status;
+      async function chooseList(){
+        body.replaceChildren();note('Eklenecek listeyi seç veya yeni liste oluştur.');
+        const lists=await dbGetAllPlaylists();
+        if(!current())return;
+        for(const list of lists){
+          const already=(list.tracks||[]).some(t=>actionTrackKey(t)===actionTrackKey(track));
+          const button=action(list.name+(already?' · Listede var':''),async()=>{button.disabled=true;await save(list.name,'add');});
+          if(already)button.disabled=true;
+        }
+        const form=document.createElement('form');
+        const input=document.createElement('input');
+        input.placeholder='Yeni liste adı';input.maxLength=80;input.required=true;input.setAttribute('aria-label','Yeni liste adı');
+        const submit=document.createElement('button');submit.type='submit';submit.textContent='Oluştur';
+        form.addEventListener('submit',async e=>{e.preventDefault();const name=input.value.trim();if(!name)return;submit.disabled=true;try{await save(name,'create');}finally{submit.disabled=false;}});
+        form.append(input,submit);body.append(form);
+        status=document.createElement('p');status.className='track-sheet-note';status.setAttribute('role','status');body.append(status);
+      }
+      body.replaceChildren();
+      action('Çalma listesine ekle',chooseList);
+      if(isOnDevice(track)) action('Cihazdan sil',()=>{sheet.close();showRemoveDownload(track);},true);
+      else if(!isOffline()&&youtubeDownloadId(track.id)) action('Cihaza indir',()=>{sheet.close();void triggerDownload(track.id,track);});
+      if(playlistName)action('Listeden çıkar',()=>{
+        body.replaceChildren();note('Yalnızca bu çalma listesinden çıkarılır. İndirilen ses dosyası silinmez.');
+        status=document.createElement('p');status.className='track-sheet-note';status.setAttribute('role','status');body.append(status);
+        action('Listeden çıkarmayı onayla',()=>save(playlistName,'remove'),true);
+      },true);
+      if(!sheet.open)sheet.showModal();
+    }
+
     // --- RENDER CARD ROWS ---
-    function createRow(track, list = activePlaylist) {
+    function createRow(track, list = activePlaylist, options = {}) {
       const isDl = isOnDevice(track);
       registerTrack(track);
       const item = document.createElement('div');
@@ -2772,6 +2935,7 @@ SOFTWARE.
         playTrackAt(idx !== -1 ? idx : 0, list);
       };
 
+      bindTrackActions(item,track,options);
       item.addEventListener('click', selectTrack);
       item.addEventListener('keydown', e => {
         if (e.target !== item || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -2962,6 +3126,12 @@ SOFTWARE.
 
 
     let pendingDownloadRemoval=null;
+    function showRemoveDownload(track) {
+      pendingDownloadRemoval=track;
+      document.getElementById('removeDownloadText').textContent=
+        '“'+track.title+'” cihazdan silinsin mi? Çalma listelerindeki ve favorilerdeki kaydı kalır.';
+      document.getElementById('removeDownloadDialog').showModal();
+    }
     function downloadRow(track,list) {
       const item=createRow(track,list);
       const button=document.createElement('button');
@@ -2970,10 +3140,7 @@ SOFTWARE.
       button.setAttribute('aria-label','İndirilen dosyayı sil: '+track.title);
       button.addEventListener('click',event=>{
         event.stopPropagation();
-        pendingDownloadRemoval=track;
-        document.getElementById('removeDownloadText').textContent=
-          '“'+track.title+'” cihazdan silinsin mi? Çalma listelerindeki ve favorilerdeki kaydı kalır.';
-        document.getElementById('removeDownloadDialog').showModal();
+        showRemoveDownload(track);
       });
       item.querySelector('.track-actions-box').append(button);
       return item;
@@ -3136,7 +3303,7 @@ SOFTWARE.
         listEl.innerHTML = `<div style="text-align: center; color: var(--text-sub); padding: 35px;">Bu liste boş.</div>`;
         return;
       }
-      pl.tracks.forEach(t => listEl.appendChild(createRow(t, pl.tracks)));
+      pl.tracks.forEach(t => listEl.appendChild(createRow(t, pl.tracks,{playlistName:pl.name})));
     }
 
     // --- DOWNLOAD ---
