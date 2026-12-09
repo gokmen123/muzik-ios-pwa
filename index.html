@@ -3,6 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <script>
+    // Older iOS can render this notice even when it cannot run the app's newer JavaScript.
+    (function () {
+      var isiOS=/iPhone|iPad|iPod/.test(navigator.userAgent), hasDialog=!!(window.HTMLDialogElement&&window.HTMLDialogElement.prototype.showModal);
+      if(isiOS&&!hasDialog)document.documentElement.classList.add('legacy-ios');
+      if(window.AbortController&&window.AbortSignal&&typeof AbortSignal.timeout!=='function'){
+        AbortSignal.timeout=function(ms){
+          var controller=new AbortController();
+          setTimeout(function(){controller.abort();},ms);
+          return controller.signal;
+        };
+      }
+    }());
+  </script>
+  <style>
+    #legacyIosNote {display:none}
+    .legacy-ios #legacyIosNote {display:block;box-sizing:border-box;padding:12px 14px;margin:12px;border-radius:10px;
+      color:#302139;background:#fff3ce;border:1px solid #d09f30;font:600 14px/1.45 system-ui,sans-serif}
+  </style>
   <title>Müzik</title>
 
   <!-- iOS PWA Meta Tags -->
@@ -993,6 +1012,35 @@
     .online-player-fallback a { display:inline-flex; align-items:center; text-decoration:underline; }
     .online-player-fallback a[hidden] { display:none; }
     #officialPlayerFrame:not(:empty) { margin-bottom:12px; }
+    .playlist-card-wrap { position:relative; min-width:0; }
+    #libraryCardsGrid .playlist-card-wrap .custom-playlist-card { width:100%; height:100%; padding-right:50px; padding-inline-end:50px;
+      touch-action:pan-y; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+    .playlist-card-more { position:absolute; top:50%; right:3px; inset-inline-end:3px; transform:translateY(-50%);
+      width:44px; height:44px; display:grid; place-items:center; padding:0; border:0; border-radius:12px;
+      background:transparent; color:var(--text-main,#162238); font:inherit; font-size:22px; cursor:pointer; }
+    .playlist-card-more:active { background:var(--surface-muted,#e7ebf3); }
+    .playlist-overlay { position:fixed; inset:0; margin:auto; width:min(380px,calc(100% - 32px));
+      height:fit-content; max-height:calc(100vh - 48px);
+      max-height:calc(100dvh - 2 * max(16px,env(safe-area-inset-top),env(safe-area-inset-bottom)));
+      overflow:auto; overscroll-behavior:contain; box-sizing:border-box; padding:clamp(13px,4vw,21px);
+      text-align:center; color:var(--text-main,#162238); background:var(--surface,#fff);
+      border:1px solid var(--card-border,#d8dee8); border-radius:22px; box-shadow:0 16px 55px rgba(10,18,35,.32); }
+    .playlist-overlay::backdrop { background:rgba(10,17,30,.52); }
+    .playlist-overlay[open] { animation:remove-dialog-in 180ms cubic-bezier(.2,.8,.25,1) both; }
+    .playlist-overlay[data-closing] { animation:remove-dialog-out 140ms ease both; pointer-events:none; }
+    @media (prefers-reduced-motion:reduce) { .playlist-overlay[open] { animation:none; } }
+    :root[data-motion="off"] .playlist-overlay[open] { animation:none; }
+    .playlist-overlay h2 { font-size:18px; line-height:1.25; }
+    .playlist-overlay h2:focus { outline:none; }
+    .playlist-overlay p { margin:8px 0 0; font-size:14px; line-height:1.45; color:var(--text-sub,#46556b); overflow-wrap:anywhere; }
+    .playlist-overlay .playlist-overlay-name { font-weight:700; color:var(--text-main,#162238); }
+    .playlist-overlay-actions { display:grid; gap:8px; margin-top:15px; }
+    #confirmPlaylistDialog .playlist-overlay-actions { grid-template-columns:1fr 1fr; }
+    .playlist-overlay-actions button { min-height:44px; padding:8px; border:0; border-radius:12px; font:inherit;
+      font-size:14px; font-weight:650; color:inherit; background:var(--surface-muted,#e7ebf3); cursor:pointer; }
+    .playlist-overlay-actions .playlist-delete { color:#ab2442; background:#fbe8ed; }
+    .playlist-overlay-actions #confirmPlaylistDelete { color:#fff; background:#ab2442; }
+    .playlist-overlay-actions button:disabled { opacity:.62; cursor:default; }
     .list-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px;
       margin:2px 0 12px; padding-inline:2px; }
     .list-controls[hidden] { display:none; }
@@ -1062,10 +1110,11 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.27">
-  <script src="appearance.js?v=0.7.27"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.28">
+  <script src="appearance.js?v=0.7.28"></script>
 </head>
 <body>
+  <p id="legacyIosNote" role="status">Bu iOS sürümü uygulamanın bazı özelliklerini desteklemiyor. Bu cihaz için varsa iOS güncellemesini yükle.</p>
   <div class="ambient-glow" id="ambientGlow"></div>
 
   <dialog id="appearanceDialog" class="appearance-dialog" aria-labelledby="appearanceTitle">
@@ -1155,20 +1204,16 @@
         <h2 class="title-text home-recent-heading" id="recentHeading">Son Dinlenenler</h2>
         <div class="home-recent-grid" id="homeRecentGrid"></div>
       </section>
-      <div class="title-row"><h2 class="title-text">Günün Önerileri</h2></div>
-      <div class="track-list" id="homeFeedList" role="region" aria-label="Günün önerileri"></div>
+      <div class="title-row"><h2 class="title-text">Keşfet · Başlangıç seçkisi</h2></div>
+      <div class="track-list" id="homeFeedList" role="region" aria-label="Genel başlangıç seçkisi"></div>
 
       <div class="title-row collection-heading">
         <h2 class="title-text">Keşfet</h2>
       </div>
       <div class="playlist-cards-grid">
-        <button class="lib-card" type="button" onclick="openFavYtPlaylist()">
-          <span class="lib-card-title" id="favYtCardTitle">⭐ Favori Listem</span>
-          <span class="lib-card-subtitle" id="favYtCardSub">YouTube Music</span>
-        </button>
         <button class="lib-card" type="button" onclick="playGenreCollection('turkce_pop')">
           <span class="lib-card-title">🔥 Türkçe Pop</span>
-          <span class="lib-card-subtitle">Haftalık Trendler</span>
+          <span class="lib-card-subtitle">Başlangıç seçkisi</span>
         </button>
       </div>
     </div>
@@ -1267,7 +1312,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.27 iOS">v0.7.27 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.28 iOS">v0.7.28 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1532,13 +1577,6 @@ SOFTWARE.
             </div>
             <span>+ Ekle</span>
           </div>
-          <div class="btn-quick-sync" onclick="openFavYtPlaylist()">
-            <div>
-              <div style="color: var(--text-main);" id="favYtPresetTitle">⭐ Favori Listem</div>
-              <div style="font-size: 11px; color: var(--text-sub);">YouTube Music</div>
-            </div>
-            <span>+ Ekle</span>
-          </div>
           <div class="btn-quick-sync" onclick="quickImportCurated('yt_akustik')">
             <div>
               <div style="color: var(--text-main);">☕ Akustik Türkçe Slow</div>
@@ -1593,6 +1631,24 @@ SOFTWARE.
     <p class="remove-copy" id="removeDownloadText">Ses dosyası bu cihazdan silinir. Parça, çalma listelerinde ve favorilerde kalır.</p>
     <div class="remove-actions"><button type="button" id="cancelRemoveDownload">Vazgeç</button><button type="button" id="confirmRemoveDownload">Cihazdan sil</button></div>
   </dialog>
+  <dialog class="playlist-overlay" id="playlistActionsDialog" aria-labelledby="playlistActionsTitle" aria-describedby="playlistActionsName">
+    <h2 id="playlistActionsTitle" tabindex="-1" autofocus>Liste işlemleri</h2>
+    <p class="playlist-overlay-name" id="playlistActionsName"></p>
+    <div class="playlist-overlay-actions">
+      <button type="button" id="openActionsPlaylist">Listeyi aç</button>
+      <button class="playlist-delete" type="button" id="requestPlaylistDelete">Listeyi sil</button>
+      <button type="button" id="cancelPlaylistActions">Vazgeç</button>
+    </div>
+  </dialog>
+  <dialog class="playlist-overlay" id="confirmPlaylistDialog" aria-labelledby="confirmPlaylistTitle" aria-describedby="confirmPlaylistCopy">
+    <h2 id="confirmPlaylistTitle" tabindex="-1" autofocus>Çalma listesi silinsin mi?</h2>
+    <p class="playlist-overlay-name" id="confirmPlaylistName"></p>
+    <p id="confirmPlaylistCopy">Yalnızca bu liste silinir. İndirilen dosyalar ve favoriler kalır.</p>
+    <div class="playlist-overlay-actions">
+      <button type="button" id="cancelPlaylistDelete">Vazgeç</button>
+      <button type="button" id="confirmPlaylistDelete">Listeyi sil</button>
+    </div>
+  </dialog>
   <dialog class="track-sheet" id="trackActionsSheet" aria-labelledby="trackSheetTitle">
     <div class="track-sheet-grabber" aria-hidden="true"></div>
     <header>
@@ -1604,7 +1660,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.27';
+    const APP_VERSION = '0.7.28';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1678,6 +1734,113 @@ SOFTWARE.
       const r = document.createRange(); r.selectNodeContents(box);
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
       notify('Metin seçildi, Kopyala\'ya bas');
+    }
+    function inspectAudioMp4(buffer) {
+      const v=new DataView(buffer);
+      const boxes=(start,end)=>{
+        const found=[];
+        for(let p=start;p+8<=end&&found.length<8192;){
+          let size=v.getUint32(p), header=8;
+          const name=String.fromCharCode(...new Uint8Array(buffer,p+4,4));
+          if(size===1){if(p+16>end)break;size=v.getUint32(p+8)*2**32+v.getUint32(p+12);header=16;}
+          if(size===0)size=end-p;
+          if(!Number.isSafeInteger(size)||size<header||size>end-p)break;
+          found.push({name,start:p+header,end:p+size});p+=size;
+        }
+        return found;
+      };
+      const child=(box,name)=>box&&boxes(box.start,box.end).find(x=>x.name===name);
+      const timing=box=>{
+        if(!box||box.end-box.start<20)return null;
+        const {start:p,end}=box, version=v.getUint8(p);
+        if(version!==0&&version!==1)return null;
+        const at=p+(version?20:12);
+        if(end-at<(version?12:8))return null;
+        const scale=v.getUint32(at);
+        const ticks=version?v.getUint32(at+4)*2**32+v.getUint32(at+8):v.getUint32(at+4);
+        if(!scale||!Number.isSafeInteger(ticks)||ticks===(version?Number.MAX_SAFE_INTEGER:0xffffffff))return null;
+        return {scale,seconds: ticks/scale};
+      };
+      const top=boxes(0,v.byteLength),moov=top.find(x=>x.name==='moov');
+      if(!moov)return null;
+      const movie=timing(child(moov,'mvhd'));
+      const audioTrack=boxes(moov.start,moov.end).find(box=>{
+        if(box.name!=='trak')return false;
+        const handler=child(child(box,'mdia'),'hdlr');
+        return handler&&handler.end-handler.start>=12&&v.getUint32(handler.start+8)===0x736f756e;
+      });
+      const mdia=child(audioTrack,'mdia'),media=timing(child(mdia,'mdhd'));
+      const stbl=child(child(mdia,'minf'),'stbl'),trun=child(stbl,'stts'),desc=child(stbl,'stsd');
+      let sampleSeconds=null,sampleRate=null;
+      if(trun&&media&&trun.end-trun.start>=8){
+        const n=v.getUint32(trun.start+4);
+        if(n<=4096&&trun.end-trun.start>=8+n*8){
+          let ticks=0;for(let i=0;i<n;i++)ticks+=v.getUint32(trun.start+8+i*8)*v.getUint32(trun.start+12+i*8);
+          if(Number.isSafeInteger(ticks)&&ticks>0)sampleSeconds=ticks/media.scale;
+        }
+      }
+      if(desc&&desc.end-desc.start>=44&&v.getUint32(desc.start+12)===0x6d703461)
+        sampleRate=v.getUint32(desc.start+40)/65536;
+      return {movie:movie?.seconds??null,media:media?.seconds??null,scale:media?.scale??null,
+        sampleSeconds,sampleRate,fragmented:Boolean(child(moov,'mvex'))};
+    }
+    function probeAudioMetadata(src) {
+      if(!src)return Promise.resolve({error:'yol etkin değil'});
+      return new Promise(resolve=>{
+        const probe=document.createElement('audio');
+        probe.preload='metadata';probe.muted=true;probe.hidden=true;
+        let done=false;
+        const complete=result=>{
+          if(done)return;
+          done=true;clearTimeout(timeout);
+          probe.onloadedmetadata=probe.onerror=null;
+          probe.removeAttribute('src');probe.load();probe.remove();
+          resolve(result);
+        };
+        const timeout=setTimeout(()=>complete({error:'zaman sınırı'}),6500);
+        probe.onloadedmetadata=()=>complete(Number.isFinite(probe.duration)?{seconds:probe.duration}:{error:'süre okunamadı'});
+        probe.onerror=()=>complete({error:'ses hatası '+(probe.error?.code||'?')});
+        document.body.append(probe);probe.src=src;probe.load();
+      });
+    }
+    let durationProbeBusy=false;
+    async function diagnoseCurrentDuration() {
+      if(durationProbeBusy)return;
+      const out=document.getElementById('dbgDurationResult'),btn=document.getElementById('dbgDurationBtn');
+      const track=systemTrack||activePlaylist[activeTrackIndex];
+      if(!track){out.textContent='Önce indirilen bir parçayı aç.';return;}
+      const snap={native:audio.readyState>0&&Number.isFinite(audio.duration)?audio.duration:null,raw:audio.currentSrc||audio.src,
+        position:audio.currentTime,shown:labelTotalTime.textContent};
+      out.textContent='Aynı yerel dosya iki yoldan okunuyor…';
+      durationProbeBusy=true;btn.disabled=true;
+      let blobUrl=null;
+      try {
+        const saved=await dbGetTrack(track.id), blob=saved?.blob;
+        if(!blob){out.textContent='Bu parça cihazda kayıtlı değil. İndirilen bir parçayı seç.';return;}
+        if(blob.size>16*1024*1024){out.textContent='Ölçüm için 16 MB altında bir parça seç.';return;}
+        blobUrl=URL.createObjectURL(blob);
+        const rangeUrl=localRangeMediaUrl(saved.id);
+        const [mp4,direct,range,bytes]=await Promise.all([
+          blob.arrayBuffer().then(inspectAudioMp4).catch(()=>null),
+          probeAudioMetadata(blobUrl),probeAudioMetadata(rangeUrl),
+          rangeUrl?fetch(rangeUrl,{headers:{Range:'bytes=0-255'},signal:AbortSignal.timeout(6500)})
+            .then(async r=>{
+              const a=new Uint8Array(await r.arrayBuffer()),b=new Uint8Array(await blob.slice(0,256).arrayBuffer());
+              return {status:r.status,byteRange:r.headers.get('Content-Range'),same:a.length===b.length&&a.every((x,i)=>x===b[i])};
+            }).catch(()=>null):null
+        ]);
+        const fmt=v=>Number.isFinite(v)?v.toFixed(3)+' sn':'—';
+        const path=snap.raw.startsWith('blob:')?'dosya':snap.raw.includes('/__local_audio__')?'yerel parça okuma':'çevrimiçi/diğer';
+        out.textContent=[
+          'Sürüm '+APP_VERSION+' · '+(isStandalone()?'Ana ekran':'Tarayıcı')+' · '+String(track.title||'Parça').slice(0,90),
+          'Liste: '+(track.duration||'—')+' · Oynatıcı: '+snap.shown+' · Ham: '+fmt(snap.native)+' ('+path+')',
+          'MP4 başlığı: '+fmt(mp4?.movie)+' · Ses izi: '+fmt(mp4?.media)+' · Örnek tablosu: '+fmt(mp4?.sampleSeconds),
+          'Zaman ölçeği: '+(mp4?.scale??'—')+' · Örnekleme: '+(mp4?.sampleRate??'—')+' · Parçalı MP4: '+(mp4?mp4.fragmented?'evet':'hayır':'—'),
+          'Doğrudan dosya: '+(direct.error||fmt(direct.seconds))+' · Yerel okuma: '+(range.error||fmt(range.seconds)),
+          'Bayt testi: '+(bytes?bytes.status+' · '+bytes.byteRange+' · '+(bytes.same?'eşleşti':'farklı'):'—')
+        ].join('\n');
+      } catch {out.textContent='Ölçüm tamamlanamadı. Parçayı yeniden açıp tekrar dene.';}
+      finally {if(blobUrl)URL.revokeObjectURL(blobUrl);durationProbeBusy=false;btn.disabled=false;}
     }
     function clearDebugLog() {
       DBG_LINES = []; try { localStorage.removeItem(DBG_KEY); } catch(e) {}
@@ -2163,7 +2326,7 @@ SOFTWARE.
       }
     ];
 
-    let activePlaylist = [...CURATED_FEED];
+    let activePlaylist = [];
     let activeTrackIndex = 0;
     let isTrackPlaying = false;
     let currentObjectBlobUrl = null;
@@ -2544,15 +2707,17 @@ SOFTWARE.
         }
         dbg('YEDEK', key+' diğer ses sunucusuna geçiliyor ('+(attempt+1)+')');
         playStream(track,seq,position,attempt+1);
-      });
+      },true);
     }
 
-    function _doPlay(url,track,seq,resumeAt=0,onUnavailable=null) {
+    function _doPlay(url,track,seq,resumeAt=0,onUnavailable=null,watchStreamStart=false) {
       _disposeSource();
       audio.pause();
       systemTrack=track;
       dbg('SES','kaynak: '+(url.startsWith('blob:')?'cihaz':new URL(url,location.href).hostname)+' '+(track.title||'').slice(0,40));
       let active=true, started=false, timer;
+      const startAt=performance.now(), hardDeadline=startAt+8000, progressGrace=2200;
+      let lastAdvance=-Infinity, highestReady=0, bufferedSeconds=0, playAnchor=null;
       const current=()=>active&&seq===_playSeq;
       const dispose=()=>{
         active=false;
@@ -2560,6 +2725,14 @@ SOFTWARE.
         audio.removeEventListener('playing',onPlaying);
         audio.removeEventListener('loadedmetadata',onMetadata);
         audio.removeEventListener('error',onError);
+        if(watchStreamStart) {
+          audio.removeEventListener('progress',onData);
+          audio.removeEventListener('loadeddata',onData);
+          audio.removeEventListener('canplay',onData);
+          audio.removeEventListener('timeupdate',onClock);
+          audio.removeEventListener('seeking',onSeeking);
+          audio.removeEventListener('pause',onPause);
+        }
       };
       const fail=()=>{
         if (!current()) return;
@@ -2572,28 +2745,79 @@ SOFTWARE.
           notify('Parça oynatılamadı. Tekrar denemek için Oynat’a dokun.');
         }
       };
+      const confirmStartup=()=>{ started=true; clearTimeout(timer); };
       const onError=()=>{ if (audio.error) fail(); };
-      const onPlaying=()=>{ if(current()){started=true;clearTimeout(timer);} };
+      const onData=()=>{
+        if(!current()||started)return;
+        let buffered=0;
+        try { for(let i=0;i<audio.buffered.length;i++)buffered+=audio.buffered.end(i)-audio.buffered.start(i); }
+        catch {}
+        // A progress event without any metadata or newly buffered data is not progress.
+        if(audio.readyState>highestReady||buffered>bufferedSeconds+.05) {
+          highestReady=Math.max(highestReady,audio.readyState);
+          bufferedSeconds=Math.max(bufferedSeconds,buffered);
+          lastAdvance=performance.now();
+        }
+      };
+      const onPlaying=()=>{
+        if(!current())return;
+        if(!watchStreamStart){confirmStartup();return;}
+        if(playAnchor===null)playAnchor=audio.currentTime;
+        onData();
+      };
+      const onSeeking=()=>{playAnchor=null;};
+      const onClock=()=>{
+        if(!current()||started||audio.paused||audio.seeking||audio.readyState<2||playAnchor===null)return;
+        if(audio.currentTime-playAnchor>=.06)confirmStartup();
+      };
+      const onPause=()=>{
+        if(current()&&audio.paused&&playAnchor!==null&&!audio.error)confirmStartup();
+      };
       const onMetadata=()=>{
-        if (current()&&resumeAt>.05) {
+        if(!current())return;
+        if(watchStreamStart)onData();
+        if(resumeAt>.05) {
           const target=safeResumeAt(track,resumeAt,audio.duration);
           if(target>.05)try { audio.currentTime=target; } catch {}
         }
       };
+      const checkStart=()=>{
+        if(!current()||started)return;
+        onClock();
+        if(started)return;
+        const remaining=Math.min(hardDeadline,lastAdvance+progressGrace)-performance.now();
+        if(watchStreamStart&&remaining>0) {
+          timer=setTimeout(checkStart,remaining);
+          return;
+        }
+        fail();
+      };
       _disposeSource=dispose;
-      _restoreAudioAt=position=>{if(current())_doPlay(url,track,seq,position,onUnavailable);};
+      _restoreAudioAt=position=>{if(current())_doPlay(url,track,seq,position,onUnavailable,watchStreamStart);};
       audio.addEventListener('loadedmetadata',onMetadata,{once:true});
-      audio.addEventListener('playing',onPlaying,{once:true});
+      audio.addEventListener('playing',onPlaying);
       audio.addEventListener('error',onError);
+      if(watchStreamStart) {
+        audio.addEventListener('progress',onData);
+        audio.addEventListener('loadeddata',onData);
+        audio.addEventListener('canplay',onData);
+        audio.addEventListener('timeupdate',onClock);
+        audio.addEventListener('seeking',onSeeking);
+        audio.addEventListener('pause',onPause);
+      }
       audio.src=url;
       audio.load();
-      timer=setTimeout(fail,PLAY_START_LIMIT);
+      timer=setTimeout(checkStart,PLAY_START_LIMIT);
       const playing=audio.play();
       if (playing) playing.catch(error=>{
         if (!current()||error.name==='AbortError') return;
         if (error.name==='NotAllowedError') {
-          // A blocked native start is still bounded. The official player remains available.
-          if (!onUnavailable) clearTimeout(timer);
+          // A browser requiring a fresh tap is not a refused source. Keep the native retry available.
+          if(watchStreamStart) {
+            clearTimeout(timer);
+            playAnchor=null;
+            setPlaybackStatus(false);
+          }else if(!onUnavailable)clearTimeout(timer);
           notify('Başlatmak için Oynat’a dokun.');
         } else fail();
       });
@@ -3531,7 +3755,97 @@ SOFTWARE.
       if (storageEl) storageEl.textContent = `${(totalBytes / (1024 * 1024)).toFixed(1)} MB`;
     }
 
+    const isSystemList=name=>name==='Favoriler'||name==='Tüm İndirilenler'||name==='__fav__';
+    const playlistActionsDialog=document.getElementById('playlistActionsDialog');
+    const confirmPlaylistDialog=document.getElementById('confirmPlaylistDialog');
+    let actionPlaylistName=null, confirmPlaylistName=null;
+    function showPlaylistActions(name) {
+      if(isSystemList(name)||playlistActionsDialog.open||confirmPlaylistDialog.open)return;
+      actionPlaylistName=name;
+      document.getElementById('playlistActionsName').textContent=name;
+      playlistActionsDialog.showModal();
+      document.getElementById('playlistActionsTitle').focus({preventScroll:true});
+    }
+    function bindPlaylistPress(card,name) {
+      let pointer=null,timer=null,fromX=0,fromY=0,suppressClick=false;
+      const stop=()=>{clearTimeout(timer);timer=null;pointer=null;};
+      const open=()=>{stop();suppressClick=true;showPlaylistActions(name);};
+      card.addEventListener('pointerdown',event=>{
+        if(!event.isPrimary)return;
+        suppressClick=false;
+        if(event.pointerType==='mouse')return;
+        stop();pointer=event.pointerId;fromX=event.clientX;fromY=event.clientY;
+        timer=setTimeout(open,500);
+      });
+      card.addEventListener('pointermove',event=>{
+        if(event.pointerId===pointer&&Math.hypot(event.clientX-fromX,event.clientY-fromY)>10)stop();
+      });
+      for(const type of ['pointercancel','pointerup','pointerleave','lostpointercapture'])card.addEventListener(type,stop);
+      card.addEventListener('contextmenu',event=>{event.preventDefault();open();});
+      card.addEventListener('keydown',event=>{
+        if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();open();}
+      });
+      card.addEventListener('click',event=>{
+        if(!suppressClick||!event.detail){openCustomPlaylist(name);return;}
+        event.preventDefault();
+      });
+    }
+    function deleteCustomPlaylist(name) {
+      return new Promise(resolve=>{
+        if(!name||isSystemList(name)||!db?.objectStoreNames.contains('playlists'))return resolve(false);
+        try {
+          const tx=db.transaction('playlists','readwrite'), store=tx.objectStore('playlists');
+          const existing=store.getKey(name);
+          let removed=false;
+          tx.oncomplete=()=>resolve(removed);
+          tx.onabort=tx.onerror=()=>resolve(false);
+          existing.onsuccess=()=>{
+            if(existing.result===undefined)return;
+            const del=store.delete(name);
+            del.onsuccess=()=>{removed=true;};
+          };
+        } catch {resolve(false);}
+      });
+    }
+    for(const dialog of [playlistActionsDialog,confirmPlaylistDialog]){
+      dialog.addEventListener('cancel',event=>{
+        event.preventDefault();
+        if(!document.getElementById('confirmPlaylistDelete').disabled)closeTrackOverlay(dialog);
+      });
+    }
+    document.getElementById('openActionsPlaylist').addEventListener('click',()=>{
+      const name=actionPlaylistName;
+      closeTrackOverlay(playlistActionsDialog,()=>void openCustomPlaylist(name));
+    });
+    document.getElementById('cancelPlaylistActions').addEventListener('click',()=>closeTrackOverlay(playlistActionsDialog));
+    document.getElementById('requestPlaylistDelete').addEventListener('click',()=>{
+      const name=actionPlaylistName;
+      if(!name||isSystemList(name))return;
+      closeTrackOverlay(playlistActionsDialog,()=>{
+        confirmPlaylistName=name;
+        document.getElementById('confirmPlaylistName').textContent=name;
+        confirmPlaylistDialog.showModal();
+        document.getElementById('confirmPlaylistTitle').focus({preventScroll:true});
+      });
+    });
+    document.getElementById('cancelPlaylistDelete').addEventListener('click',()=>{
+      if(!document.getElementById('confirmPlaylistDelete').disabled)closeTrackOverlay(confirmPlaylistDialog);
+    });
+    document.getElementById('confirmPlaylistDelete').addEventListener('click',async event=>{
+      const button=event.currentTarget, name=confirmPlaylistName;
+      if(button.disabled||!name||isSystemList(name))return;
+      button.disabled=true;
+      try {
+        if(!await deleteCustomPlaylist(name)){notify('Liste silinemedi.');return;}
+        listOrderPreferences.delete('playlist:'+name);
+        closeTrackOverlay(confirmPlaylistDialog);
+        await renderLibraryView();
+        notify('Çalma listesi silindi. İndirilen dosyalar ve favoriler korundu.');
+      }finally{button.disabled=false;}
+    });
+    let libraryCardRenderRevision=0;
     async function renderLibraryView() {
+      const revision=++libraryCardRenderRevision;
       const favCountEl = document.getElementById('favCount');
       if (db && db.objectStoreNames && db.objectStoreNames.contains('favorites')) {
         try {
@@ -3550,15 +3864,30 @@ SOFTWARE.
 
       // Ayrıca kayıtlı listeleri yükle
       const playlists = await dbGetAllPlaylists();
+      if(revision!==libraryCardRenderRevision)return;
       const grid = document.getElementById('libraryCardsGrid');
-      grid.querySelectorAll('.custom-playlist-card').forEach(card => card.remove());
+      grid.querySelectorAll('.playlist-card-wrap').forEach(card => card.remove());
       playlists.forEach(pl => {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'lib-card custom-playlist-card';
         card.innerHTML = `<span class="lib-card-icon" aria-hidden="true">♫</span><span class="lib-card-title">${escHtml(pl.name)}</span><span class="lib-card-subtitle">${pl.tracks?.length || 0} parça</span>`;
-        card.addEventListener('click', () => openCustomPlaylist(pl.name));
-        grid.appendChild(card);
+        const wrap=document.createElement('div');
+        wrap.className='playlist-card-wrap';
+        if(!isSystemList(pl.name)){
+          const more=document.createElement('button');
+          more.type='button';more.className='playlist-card-more';
+          more.textContent='⋯';
+          more.setAttribute('aria-label','Liste işlemleri: '+pl.name);
+          more.setAttribute('aria-haspopup','dialog');
+          more.onclick=()=>showPlaylistActions(pl.name);
+          bindPlaylistPress(card,pl.name);
+          wrap.append(card,more);
+        }else{
+          card.onclick=()=>openCustomPlaylist(pl.name);
+          wrap.append(card);
+        }
+        grid.appendChild(wrap);
       });
       refreshDownloadedIds();
       // Açık olan listeyi koru (her seferinde Favoriler'e dönme)
@@ -4180,42 +4509,6 @@ SOFTWARE.
     }
 
 
-    // Kullanıcının favori YouTube Music listesi (canlı çekilir, Kitaplık'a kaydedilir)
-    const FAV_YT_PLAYLIST_ID = 'PLGEtBRPth_WI';
-    let favYtName = localStorage.getItem('favYtName') || null;
-    function paintFavYtCard(name, count) {
-      const t = document.getElementById('favYtCardTitle'), s = document.getElementById('favYtCardSub'), p = document.getElementById('favYtPresetTitle');
-      if (name) { if (t) t.textContent = '⭐ ' + name; if (p) p.textContent = '⭐ ' + name; }
-      if (s) s.textContent = count != null ? `YouTube Music · ${count} parça` : 'YouTube Music';
-    }
-    async function syncFavYtPlaylist() {
-      if(isOffline())return (await dbGetAllPlaylists()).some(p=>p.name===favYtName)?favYtName:null;
-      try {
-        const got = await fetchYtPlaylist(FAV_YT_PLAYLIST_ID);
-        if (got && got.tracks.length) {
-          const name = got.title || 'Favori Listem';
-          if (favYtName && favYtName !== name) { /* başlık değiştiyse eskisini yeni adla sakla */ }
-          favYtName = name; localStorage.setItem('favYtName', name);
-          if(!await dbSavePlaylist(name,got.tracks))return null;
-          paintFavYtCard(name, got.tracks.length);
-          return name;
-        }
-      } catch(e) { dbg('LİSTE', 'favori liste çekilemedi: ' + (e && e.message)); }
-      const pls = await dbGetAllPlaylists();
-      const pl = favYtName && pls.find(p => p.name === favYtName);
-      paintFavYtCard(favYtName, pl ? pl.tracks.length : null);
-      return pl ? favYtName : null;
-    }
-    async function openFavYtPlaylist() {
-      closeModals();
-      let name = favYtName;
-      const pls = await dbGetAllPlaylists();
-      if (!name || !pls.some(p => p.name === name)) { notify('Liste yükleniyor... 🔍'); name = await syncFavYtPlaylist(); }
-      if (!name) { notify('Liste alınamadı, internet bağlantını kontrol et'); return; }
-      document.getElementById('currentViewPlaylistTitle').textContent = name;
-      switchNavTab('tabLibrary'); // renderLibraryView açık listeyi korur
-    }
-
     // --- HEPSİNİ İNDİR (sırayla, tek tek) ---
     let dlAllTarget = null, dlAllRunning = false;
     const bulkReports=new Map();
@@ -4395,9 +4688,6 @@ SOFTWARE.
     // 1. ANINDA VE KOŞULSUZ RENDER (Sayfa açıldığı milisaniyede tüm şarkılar ve butonlar hazır olur!)
     renderHomeFeed();
     initNavTabBar();
-    paintFavYtCard(favYtName, null);
-    setTimeout(() => { (db ? Promise.resolve() : new Promise(r => setTimeout(r, 1500))).then(syncFavYtPlaylist).then(() => { if (document.getElementById('tabLibrary')?.classList.contains('active')) renderLibraryView(); }); }, 800);
-
     if (navigator.storage && navigator.storage.persist) {
       navigator.storage.persisted().then(already => already ? true : navigator.storage.persist())
         .then(granted => { window.__storagePersisted = !!granted; dbg('DEPO', `persist sonucu: ${granted}`); storageSummary().then(x => dbg('DEPO', `kullanılan ${x.usedMB} MB / kota ${x.quotaMB} MB`)); })
@@ -4445,6 +4735,8 @@ SOFTWARE.
       <button type="button" onclick="closeDebugPanel()" style="padding:8px 12px;border-radius:8px;border:0;background:#ef4444;color:#fff">Kapat</button>
     </div>
     <div id="dbgSummary" style="background:var(--surface-elevated);border-radius:8px;padding:8px;margin-bottom:8px;line-height:1.5"></div>
+    <button type="button" id="dbgDurationBtn" onclick="diagnoseCurrentDuration()" style="min-height:44px;margin-bottom:6px;">Süreyi ölç</button>
+    <pre id="dbgDurationResult" aria-live="polite" style="margin:0 0 8px;max-height:34vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;-webkit-user-select:text;user-select:text"></pre>
     <pre id="dbgLogBox" style="flex:1;overflow:auto;margin:0;background:var(--surface);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-all;font-size:10.5px;-webkit-user-select:text;user-select:text"></pre>
   </div>
 </body>

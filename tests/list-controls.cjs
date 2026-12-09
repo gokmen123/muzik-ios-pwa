@@ -21,11 +21,27 @@ async function run(engine,origin){
     pw.webkit.launch({headless:true,executablePath:process.env.MUSIC_WEBKIT_PATH||undefined}));
   try{
     const context=await browser.newContext({viewport:{width:320,height:620},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-    await context.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+    let implicitPlaylistCalls=0;
+    await context.route('**/*',r=>{
+      const request=r.request().url();
+      if(request.startsWith(origin+'/'))return r.continue();
+      const remote=new URL(request);
+      if(remote.pathname.endsWith('/stats'))return r.fulfill({json:{ok:true},headers:{'access-control-allow-origin':'*'}});
+      if(remote.pathname.includes('/playlists/')){
+        implicitPlaylistCalls++;
+        return r.fulfill({json:{title:'Yabancı',videoCount:1,videos:[{videoId:'QAFIX_A0001',title:'QA',author:'QA'}]},headers:{'access-control-allow-origin':'*'}});
+      }
+      return r.abort();
+    });
     await context.addInitScript(()=>document.addEventListener('play',e=>{if(e.target instanceof HTMLMediaElement)e.target.muted=true;},true));
     const p=await context.newPage();
     await p.goto(origin);
     await p.waitForFunction(()=>!!db);
+    await p.waitForTimeout(2400);
+    assert.equal(implicitPlaylistCalls,0);
+    assert.deepEqual(await p.evaluate(()=>dbGetAllPlaylists()),[]);
+    assert.deepEqual(await queue(p),[]);
+    assert.match(await p.locator('#homeFeedList').getAttribute('aria-label'),/Genel başlangıç seçkisi/);
     await p.evaluate(async()=>{
       const original=Date.now;
       const [z,a,m]=[
@@ -54,7 +70,7 @@ async function run(engine,origin){
       await refreshDownloadedIds();
     });
     await setTab(p,'tabLibrary');
-    await p.getByRole('button',{name:/QA sıralama/}).click();
+    await p.getByRole('button',{name:/^QA sıralama/}).click();
     await p.locator(custom+' [data-track-id="m-list-local"]').waitFor();
     assert.deepEqual(await titles(p,custom),['Zaman','Ardıç','Mavi']);
     const toolbar=controls(p,'library'), select=toolbar.locator('select');
@@ -93,7 +109,7 @@ async function run(engine,origin){
 
     await select.selectOption('newest');
     assert.deepEqual(await titles(p,custom),['Zaman','Ardıç']);
-    await p.getByRole('button',{name:/QA sıralama/}).click();
+    await p.getByRole('button',{name:/^QA sıralama/}).click();
     await p.locator(custom+' [data-track-id="m-list-local"]').waitFor();
     assert.equal(await select.inputValue(),'za');
     await setTab(p,'tabDownloads');
@@ -105,7 +121,68 @@ async function run(engine,origin){
     assert.deepEqual(await titles(p,downloads),['Ardıç','Zaman']);
     await dlToolbar.getByRole('button',{name:'Karışık çal'}).click();
     assert.deepEqual((await queue(p)).sort(),['Ardıç','Zaman']);
-    console.log(engine+': mobile layout, four sorts, preserved dates/order, live queue, offline and downloads shuffle PASS');
+    // Simulate an older installation's existing local copy, without any network sync.
+    await p.evaluate(async()=>{
+      localStorage.setItem('favYtName','Yabancı');
+      if(!await dbSavePlaylist('Yabancı',[{id:'a-list-local',title:'Ardıç',artist:'QA'}]))throw Error('Could not seed legacy list');
+    });
+    await p.reload();
+    await p.waitForFunction(()=>!!db);
+    assert.deepEqual((await p.evaluate(()=>dbGetAllPlaylists())).map(x=>x.name).sort(),['QA sıralama','Yabancı']);
+    await setTab(p,'tabLibrary');
+    const card=p.locator('.custom-playlist-card').filter({hasText:'Yabancı'});
+    const menu=p.locator('#playlistActionsDialog'), confirm=p.locator('#confirmPlaylistDialog');
+    await card.waitFor();
+    const press={pointerId:42,pointerType:'touch',isPrimary:true,clientX:20,clientY:20};
+    // A translating finger should scroll, not open the list action menu.
+    await card.dispatchEvent('pointerdown',press);
+    await card.dispatchEvent('pointermove',{...press,clientY:40});
+    await p.waitForTimeout(550);
+    assert.equal(await menu.evaluate(x=>x.open),false);
+    await card.dispatchEvent('pointerdown',press);
+    await menu.waitFor();
+    await card.dispatchEvent('pointerup',press);
+    await card.dispatchEvent('click',{detail:1});
+    assert.equal(await p.locator('#currentViewPlaylistTitle').textContent(),'Favoriler');
+    async function centered(dialog){
+      for(const [w,h] of [[320,568],[375,667],[667,320]]){
+        await p.setViewportSize({width:w,height:h});
+        await dialog.evaluate(el=>Promise.all(el.getAnimations().map(x=>x.finished.catch(()=>{}))));
+        const stats=await dialog.evaluate(d=>{
+          const r=d.getBoundingClientRect();
+          return {x:Math.abs(innerWidth/2-(r.left+r.right)/2),y:Math.abs(innerHeight/2-(r.top+r.bottom)/2),left:r.left,top:r.top};
+        });
+        assert.ok(stats.x<2&&stats.y<2&&stats.left>=14&&stats.top>=14,JSON.stringify(stats));
+      }
+      await p.setViewportSize({width:320,height:620});
+    }
+    await centered(menu);
+    await menu.getByRole('button',{name:'Listeyi sil'}).click();
+    await confirm.waitFor();
+    await centered(confirm);
+    await confirm.getByRole('button',{name:'Vazgeç'}).click();
+    await confirm.waitFor({state:'hidden'});
+    assert.ok((await p.evaluate(()=>dbGetAllPlaylists())).some(x=>x.name==='Yabancı'));
+    assert.deepEqual(await p.evaluate(async()=>Promise.all([deleteCustomPlaylist('Favoriler'),deleteCustomPlaylist('Tüm İndirilenler')])),[false,false]);
+    await p.getByRole('button',{name:'Liste işlemleri: Yabancı'}).click();
+    await menu.getByRole('button',{name:'Listeyi sil'}).click();
+    await confirm.getByRole('button',{name:'Listeyi sil'}).click();
+    await confirm.waitFor({state:'hidden'});
+    await card.waitFor({state:'detached'});
+    const retained=await p.evaluate(async()=>({
+      lists:(await dbGetAllPlaylists()).map(x=>x.name),
+      download:(await dbGetTrack('a-list-local'))?.blob?.size||0,
+      favorited:await dbCheckFav('a-list-local')
+    }));
+    assert.deepEqual(retained.lists,['QA sıralama']);
+    assert.ok(retained.download>0);
+    assert.equal(retained.favorited,true);
+    await p.reload();
+    await p.waitForFunction(()=>!!db);
+    await p.waitForTimeout(2400);
+    assert.equal(implicitPlaylistCalls,0);
+    assert.deepEqual((await p.evaluate(()=>dbGetAllPlaylists())).map(x=>x.name),['QA sıralama']);
+    console.log(engine+': list controls, clean startup, centered responsive long-press and confirmation, cancel and delete isolation PASS');
   }finally{await browser.close();}
 }
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));try{
