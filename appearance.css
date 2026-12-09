@@ -351,3 +351,108 @@ body { min-height: 100dvh; padding-bottom: calc(var(--safe-bottom) + var(--tab-h
 .home-recent-card strong { font-size: .85rem; }
 .home-recent-card small { font-size: .7rem; color:var(--text-sub); }
 .home-resume-card:focus-visible,.home-recent-card:focus-visible { outline:2px solid var(--accent); outline-offset: -2px; }
+
+/* Akış: editorial album shelves and a restrained, shared navigation surface. */
+.flow-masthead-tag, .flow-home-head, .flow-nav-icon, .flow-transport-symbol { display: none !important; }
+#flowPaletteField[hidden] { display: none; }
+:root[data-layout="flow"] .container { max-width: 640px; }
+:root[data-layout="flow"] body { background: var(--bg); }
+:root[data-layout="flow"] .ambient-glow { display: none; }
+:root[data-layout="flow"] .container > header { padding-block: 8px 12px; margin-bottom: 14px; border-bottom: 1px solid var(--card-border); }
+:root[data-layout="flow"] .app-name { font: 650 clamp(25px,7vw,34px)/1.05 Georgia,serif; letter-spacing: -.065em; }
+:root[data-layout="flow"] .flow-masthead-tag { display: block !important; color: var(--text-sub); font: 650 9px/1.3 ui-monospace,monospace; letter-spacing: .10em; margin-bottom: 2px; }
+:root[data-layout="flow"] :is(.header-actions,.library-actions) .btn-account {
+  border: 1px solid var(--card-border); background: var(--surface); color: var(--text-main);
+  border-radius: 999px; min-height: 44px; box-shadow: none;
+}
+:root[data-layout="flow"] .flow-home-head { display: flex !important; align-items: baseline; justify-content: space-between; gap: 6px; margin: 1px 0 8px; flex-wrap: wrap; }
+:root[data-layout="flow"] .flow-home-head h2, :root[data-layout="flow"] .page-title {
+  font: 650 clamp(32px,8vw,46px)/1.05 Georgia,serif; letter-spacing: -.065em; color: var(--text-main); margin: 0 0 10px;
+}
+:root[data-layout="flow"] .flow-home-head div { display: flex; gap: 10px; }
+:root[data-layout="flow"] .flow-home-head button { color: var(--accent); background: none; padding: 3px 1px; min-height: 44px; font-family: inherit; font-size: 12px; font-weight: 750; border: 0; }
+:root[data-layout="flow"] .title-row { margin-top: 15px; margin-bottom: 7px; }
+:root[data-layout="flow"] .title-text { color: var(--text-main); font-size: 18px; letter-spacing: -.025em; }
+:root[data-layout="flow"] #homeListening:not([hidden]) { display: block; margin-block: 0 17px; }
+:root[data-layout="flow"] .home-resume-card:not([hidden]) {
+  grid-template-columns: 45px minmax(0,1fr) 44px; gap: 9px; padding: 6px 0 9px; margin-bottom: 13px;
+  background: transparent; border: 0; border-bottom: 1px solid var(--card-border); border-radius: 0;
+}
+:root[data-layout="flow"] .home-resume-card img { width:45px; height:45px; border-radius:5px; }
+:root[data-layout="flow"] .home-resume-text { gap:2px; }
+:root[data-layout="flow"] .home-resume-text progress { height:3px; max-width:104px; }
+:root[data-layout="flow"] .home-resume-play { width:44px; height:44px; border-radius:50%; color:var(--accent); background:var(--accent-wash); }
+:root[data-layout="flow"] :is(.track-list,.playlist-cards-grid) { gap: 0; }
+:root[data-layout="flow"] .track-item {
+  min-height:62px; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--card-border);
+  background:transparent; border-radius:0; box-shadow:none;
+}
+:root[data-layout="flow"] .track-item.active { background: var(--accent-wash); border-radius: 8px; }
+:root[data-layout="flow"] .track-cover-img { width:46px;height:46px; border-radius:6px; background:var(--surface-muted); object-fit:cover; }
+:root[data-layout="flow"] .track-secondary-info { color:var(--text-sub); }
+:root[data-layout="flow"] .track-primary-title { font-size:14px; }
+:root[data-layout="flow"] #homeFeedList, :root[data-layout="flow"] .home-recent-grid {
+  display:grid; grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:clamp(104px,33%,172px); gap:11px;
+  overflow-x:auto; scroll-snap-type:x proximity; padding:3px 2px 10px; scrollbar-width:thin;
+}
+:root[data-layout="flow"] #homeFeedList .track-item {
+  display:grid; grid-template-columns:minmax(0,1fr) 44px; align-content:start; min-width:0; gap:3px 1px;
+  border:0; padding:0; scroll-snap-align:start; min-height:0; align-items:center;
+}
+:root[data-layout="flow"] #homeFeedList .track-cover-img,
+:root[data-layout="flow"] .home-recent-card img { grid-column:1/-1; width:100%; height:auto; aspect-ratio:1; border-radius:7px; }
+:root[data-layout="flow"] :is(#homeFeedList .track-text-box,.home-recent-card) { min-width:0; }
+:root[data-layout="flow"] #homeFeedList .track-secondary-info { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+:root[data-layout="flow"] .home-recent-card { padding:0; background:none; border:0; border-radius:7px; box-shadow:none; }
+:root[data-layout="flow"] .home-recent-card strong { margin-top:5px; }
+:root[data-layout="flow"] :is(#tabHome,#tabLibrary) .playlist-cards-grid { display:grid; grid-template-columns:1fr; }
+:root[data-layout="flow"] .lib-card { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; column-gap:10px; min-height:48px; background:none; border:0; border-bottom:1px solid var(--card-border); border-radius:0; padding:6px 2px; box-shadow:none; }
+:root[data-layout="flow"] .lib-card-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-layout="flow"] .lib-card:not(:has(.lib-card-icon)) .lib-card-title {grid-column:2}
+:root[data-layout="flow"] .lib-card-subtitle { white-space:nowrap; margin:0; }
+:root[data-layout="flow"] .search-bar-wrap { gap:7px; padding:0; background:none; border:0; }
+:root[data-layout="flow"] .search-input-box { background:var(--surface); border:1px solid var(--card-border); border-radius:12px; min-height:48px; }
+:root[data-layout="flow"] .search-input { background:none; color:var(--text-main); font-size:16px; }
+:root[data-layout="flow"] .search-input::placeholder { color:var(--text-sub); opacity:1; }
+:root[data-layout="flow"] .btn-search-go { border-radius:12px; min-height:48px; }
+:root[data-layout="flow"] .offline-note { padding: 9px 0 11px; margin: 0 0 6px; border:0; border-bottom:1px solid var(--card-border); border-radius:0; background:none; color:var(--text-sub); }
+:root[data-layout="flow"] .offline-note strong { color:var(--success-text); }
+:root[data-layout="flow"] .ios-tab-bar { border-radius:0; border:0; border-top:1px solid var(--card-border); background:var(--surface); box-shadow:none; }
+:root[data-layout="flow"] .ios-tab-bar::before { top:2px; height:2px; width:27px; background:var(--accent); border-radius:6px; }
+:root[data-layout="flow"] .ios-tab-bar .legacy-nav-icon { display:none; }
+:root[data-layout="flow"] .ios-tab-bar .flow-nav-icon { display:block !important; }
+:root[data-layout="flow"] .ios-tab-bar .tab-item { gap:2px;color:var(--text-sub); }
+:root[data-layout="flow"] .ios-tab-bar .tab-item.active { color:var(--accent); }
+:root[data-layout="flow"] .mini-player-bar {
+  border-radius:14px 14px 0 0; border:1px solid var(--card-border); border-bottom:0;
+  background:var(--surface); padding:4px 7px; gap:7px; min-height:54px; box-shadow:none;
+}
+:root[data-layout="flow"] .mini-player-thumb { border-radius:6px; width:40px; height:40px; }
+:root[data-layout="flow"] .mini-player-bar .eq-wave { display:none; }
+:root[data-layout="flow"] .mini-progress-track { height:2px; }
+:root[data-layout="flow"] .mini-player-controls button { min-width:44px; min-height:44px; }
+:root[data-layout="flow"] #miniBtnPlay { background:var(--accent-wash); color:var(--accent); border-radius:12px; }
+:root[data-layout="flow"] .full-player-sheet { background:var(--bg); }
+:root[data-layout="flow"] .player-artwork-container { width:min(310px,100%,41dvh); border-radius:10px; box-shadow:0 8px 20px var(--shade); }
+:root[data-layout="flow"] .player-artwork-container.playing { transform:none; }
+:root[data-layout="flow"] .player-main-title { font:650 clamp(24px,6.6vw,35px)/1.1 Georgia,serif; letter-spacing:-.05em; }
+:root[data-layout="flow"] .player-main-artist { color:var(--text-sub); }
+:root[data-layout="flow"] .scrubber-bg, :root[data-layout="flow"] .scrubber-fill { height:3px; border-radius:3px; }
+:root[data-layout="flow"] .scrubber-range:focus-visible { outline-offset:-2px; }
+:root[data-layout="flow"] .btn-circle-play { position:relative; border-radius:20px; box-shadow:0 3px 0 var(--card-border); transition:transform .16s ease,box-shadow .16s ease; }
+:root[data-layout="flow"] :is(.btn-circle-play,#miniBtnPlay):active { transform:translateY(2px) scale(.95); box-shadow:none; }
+:root[data-layout="flow"] :is(#miniBtnPlay,#mainToggle) svg { display:none !important; }
+:root[data-layout="flow"] .flow-transport-symbol { display:block !important; position:relative; width:24px;height:24px; }
+:root[data-layout="flow"] #mainToggle .flow-transport-symbol { width:30px;height:30px; }
+:root[data-layout="flow"] .flow-transport-symbol i { position:absolute; inset:0; background:currentColor; transition:clip-path .15s ease-out; }
+:root[data-layout="flow"] .flow-transport-symbol i:first-child { clip-path:polygon(27% 15%,72% 40%,72% 60%,27% 85%); }
+:root[data-layout="flow"] .flow-transport-symbol i:last-child { clip-path:polygon(71% 39%,89% 50%,71% 61%,71% 39%); }
+:root[data-layout="flow"][data-playing="true"] .flow-transport-symbol i:first-child { clip-path:polygon(26% 19%,43% 19%,43% 81%,26% 81%); }
+:root[data-layout="flow"][data-playing="true"] .flow-transport-symbol i:last-child { clip-path:polygon(58% 19%,75% 19%,75% 81%,58% 81%); }
+:root[data-layout="flow"] .up-next-card { border:0; border-top:1px solid var(--card-border); border-radius:0; background:none; padding-inline:0; box-shadow:none; }
+:root[data-layout="flow"] :is(.appearance-dialog,.ios-modal-box) { background:var(--surface); color:var(--text-main); border:1px solid var(--card-border); border-radius:18px; }
+:root[data-layout="flow"] :is(.appearance-choice,.appearance-layout) { min-height:44px; }
+:root[data-layout="flow"] .appearance-preview { background:var(--bg); }
+:root[data-motion="off"] :is(.flow-transport-symbol i,.btn-circle-play) { transition:none !important; }
+@media (prefers-reduced-motion:reduce) { :is(.flow-transport-symbol i,.btn-circle-play) { transition:none !important; } }
+@media(max-width:360px){:root[data-layout="flow"] .flow-masthead-tag{letter-spacing:0;font-size:8px}:root[data-layout="flow"] .header-actions .btn-account{padding-inline:7px}}

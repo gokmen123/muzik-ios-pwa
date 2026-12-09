@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.16">
-  <script src="appearance.js?v=0.7.16"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.17">
+  <script src="appearance.js?v=0.7.17"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -988,6 +988,7 @@
           <button type="button" class="appearance-choice" data-appearance-mode="dark">Koyu</button>
         </div>
       </fieldset>
+      <fieldset id="flowPaletteField" hidden><legend>Akış · Açık renkler</legend><div id="flowPaletteGrid" class="appearance-presets"></div></fieldset>
       <div class="appearance-preview" aria-label="Canlı önizleme">
         <h3>Canlı önizleme</h3>
         <progress value="64" max="100" aria-label="Örnek oynatma ilerlemesi"></progress>
@@ -1024,7 +1025,7 @@
   <div class="container">
     <!-- Top Header -->
     <header>
-      <h1 class="app-name">Müzik</h1>
+      <div class="masthead"><span class="flow-masthead-tag" aria-hidden="true">KİŞİSEL MÜZİK ARŞİVİ</span><h1 class="app-name">Müzik</h1></div>
       <div class="header-actions">
         <button type="button" class="btn-account appearance-open" id="appearanceOpen" aria-haspopup="dialog" aria-controls="appearanceDialog">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.3 0 2.1-.8 1.7-1.9-.4-1.3.4-2.1 1.6-2.1h2.4c2.1 0 3.3-2 3.3-4.5A9 9 0 0 0 12 3Z"/><path stroke-linecap="round" d="M7.5 10h.01M11 6.8h.01M15.4 7.8h.01M17.4 11.5h.01"/></svg>
@@ -1041,6 +1042,7 @@
 
     <!-- TAB 1: ANA SAYFA -->
     <div class="tab-content active" id="tabHome">
+      <div class="flow-home-head"><h2>Dinle</h2><div><button type="button" onclick="switchNavTab('tabDownloads')">İndirilenler</button><button type="button" onclick="switchNavTab('tabLibrary');openPlaylistView('Favoriler')">Favoriler</button></div></div>
       <section class="home-listening" id="homeListening" aria-labelledby="recentHeading" hidden>
         <button type="button" class="home-resume-card" id="homeResume" hidden>
           <img id="homeResumeCover" alt="" width="68" height="68">
@@ -1056,7 +1058,7 @@
         <div class="home-recent-grid" id="homeRecentGrid"></div>
       </section>
       <div class="title-row"><h2 class="title-text">Günün Önerileri</h2></div>
-      <div class="track-list" id="homeFeedList"></div>
+      <div class="track-list" id="homeFeedList" role="region" aria-label="Günün önerileri"></div>
 
       <div class="title-row collection-heading">
         <h2 class="title-text">Keşfet</h2>
@@ -1141,7 +1143,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.16 iOS">v0.7.16 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.17 iOS">v0.7.17 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1160,7 +1162,7 @@
     </div>
 
     <div class="mini-player-controls">
-      <button class="btn-mini-ctrl" id="miniBtnPlay" onclick="event.stopPropagation(); togglePlay();">
+      <button class="btn-mini-ctrl" aria-label="Oynat" id="miniBtnPlay" onclick="event.stopPropagation(); togglePlay();"><span class="flow-transport-symbol" aria-hidden="true"><i></i><i></i></span>
         <svg id="miniPlayIcon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="6 3 20 12 6 21 6 3"></polygon>
         </svg>
@@ -1169,7 +1171,7 @@
           <rect x="14" y="4" width="4" height="16"></rect>
         </svg>
       </button>
-      <button class="btn-mini-ctrl" onclick="event.stopPropagation(); nextTrack();">
+      <button class="btn-mini-ctrl" aria-label="Sonraki parça" onclick="event.stopPropagation(); nextTrack();">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="5 4 15 12 5 20 5 4"></polygon>
           <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5"></line>
@@ -1228,19 +1230,19 @@ SOFTWARE.
   -->
   <nav class="ios-tab-bar" id="mainTabBar" aria-label="Ana menü" data-active-tab="tabHome">
     <button type="button" class="tab-item active" data-tab="tabHome" aria-current="page">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <svg class="legacy-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><svg class="flow-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 0 1 17 0v4.5A2.5 2.5 0 0 1 18 19h-1.7v-6H20M4 13h3.7v6H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>
       <span>Ana Sayfa</span>
     </button>
     <button type="button" class="tab-item" data-tab="tabSearch">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+      <svg class="legacy-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><svg class="flow-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.7" cy="10.7" r="6.1"/><path d="m15.3 15.3 4.7 4.7M8.4 10.6a2.3 2.3 0 0 1 2.3-2.3"/></svg>
       <span>Ara</span>
     </button>
     <button type="button" class="tab-item" data-tab="tabLibrary">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></svg>
+      <svg class="legacy-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></svg><svg class="flow-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="15" height="15" rx="3"/><circle cx="12.5" cy="11.5" r="3"/><path d="M2.8 8v10a4 4 0 0 0 4 4H16"/></svg>
       <span>Kitaplığım</span>
     </button>
     <button type="button" class="tab-item" data-tab="tabDownloads">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><g class="download-arrow"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/></g></svg>
+      <svg class="legacy-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><g class="download-arrow"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/></g></svg><svg class="flow-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8a4.5 4.5 0 0 1 8.4-1.4A4 4 0 0 1 18 14h-1M7 14H6a3.5 3.5 0 0 1 0-7h2"/><g class="download-arrow"><path d="M12 10v10m-3-3 3 3 3-3"/></g></svg>
       <span>İndirilenler</span>
     </button>
   </nav>
@@ -1262,7 +1264,7 @@ SOFTWARE.
           <div class="eq-bar"></div>
         </div>
       </div>
-      <button class="btn-track-action" id="btnFavCurrent" onclick="toggleCurrentFavorite()">
+      <button class="btn-track-action" aria-label="Favoriyi değiştir" id="btnFavCurrent" onclick="toggleCurrentFavorite()">
         <svg id="favCurrentIcon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
       </button>
     </div>
@@ -1295,7 +1297,7 @@ SOFTWARE.
       <div class="scrubber-track">
         <div class="scrubber-bg"></div>
         <div class="scrubber-fill" id="scrubberFill"></div>
-        <input type="range" min="0" max="100" value="0" class="scrubber-range" id="scrubberInput">
+        <input type="range" min="0" max="100" value="0" class="scrubber-range" id="scrubberInput" aria-label="Parçada ileri ve geri sar">
       </div>
       <div class="scrubber-labels">
         <span id="labelCurrentTime">0:00</span>
@@ -1306,7 +1308,7 @@ SOFTWARE.
     <!-- Controls -->
     <div class="main-controls-box">
       <!-- 10s Rewind -->
-      <button class="btn-track-action" onclick="seekRelative(-10)">
+      <button class="btn-track-action" aria-label="10 saniye geri" onclick="seekRelative(-10)">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M1 4v6h6"></path><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
           <text x="8.5" y="15.5" font-size="8" fill="currentColor" stroke="none" font-weight="bold">10</text>
@@ -1314,7 +1316,7 @@ SOFTWARE.
       </button>
 
       <!-- Previous -->
-      <button class="btn-track-action" onclick="prevTrack()">
+      <button class="btn-track-action" aria-label="Önceki parça" onclick="prevTrack()">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="19 20 9 12 19 4 19 20"></polygon>
           <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.5"></line>
@@ -1322,7 +1324,7 @@ SOFTWARE.
       </button>
 
       <!-- Circle Play/Pause -->
-      <button class="btn-circle-play" onclick="togglePlay()">
+      <button class="btn-circle-play" id="mainToggle" aria-label="Oynat" onclick="togglePlay()"><span class="flow-transport-symbol" aria-hidden="true"><i></i><i></i></span>
         <svg id="fpPlaySvg" width="38" height="38" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="6 3 20 12 6 21 6 3"></polygon>
         </svg>
@@ -1333,7 +1335,7 @@ SOFTWARE.
       </button>
 
       <!-- Next -->
-      <button class="btn-track-action" onclick="nextTrack()">
+      <button class="btn-track-action" aria-label="Sonraki parça" onclick="nextTrack()">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor">
           <polygon points="5 4 15 12 5 20 5 4"></polygon>
           <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5"></line>
@@ -1341,7 +1343,7 @@ SOFTWARE.
       </button>
 
       <!-- 10s Forward -->
-      <button class="btn-track-action" onclick="seekRelative(10)">
+      <button class="btn-track-action" aria-label="10 saniye ileri" onclick="seekRelative(10)">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
           <text x="8.5" y="15.5" font-size="8" fill="currentColor" stroke="none" font-weight="bold">10</text>
@@ -1461,7 +1463,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.16';
+    const APP_VERSION = '0.7.17';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1594,11 +1596,41 @@ SOFTWARE.
       } catch(e) {}
     }
 
+    // The cover belongs to the existing download metadata; no database migration.
+    const offlineCovers = new Map();
+    const savedCover = value => typeof value === 'string' && value.length <= 440000 &&
+      /^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) ? value : '';
+    function storedCover(track) { return offlineCovers.get(track.id) || savedCover(track.coverData); }
+    function trackCover(track) { return storedCover(track) || track.cover || track.fallbackCover || 'icons/apple-touch-icon.png'; }
+    function assignCover(img, track) {
+      img.onerror = () => { img.onerror = null; img.src = track.fallbackCover || 'icons/apple-touch-icon.png'; };
+      const src = trackCover(track);
+      img.src = navigator.onLine === false && /^https?:\/\//i.test(src) && new URL(src).origin !== location.origin ? track.fallbackCover || 'icons/apple-touch-icon.png' : src;
+    }
+    async function captureCover(track) {
+      const existing = storedCover(track); if (existing) return existing;
+      // Do not hold up audio saves for a missing or non-CORS image.
+      try {
+        const u = new URL(track.cover || '', location.href);
+        if (u.origin !== location.origin && u.protocol !== 'https:') return '';
+        if (!track.cover) return '';
+        const max = 320 * 1024;
+        const response = await fetch(u,{signal:AbortSignal.timeout(2000),credentials:'omit'});
+        const type = (response.headers.get('content-type') || '').split(';')[0];
+        if (!response.ok || !/^image\/(jpeg|png|webp|gif)$/.test(type) || Number(response.headers.get('content-length')) > max || !response.body) return '';
+        const reader = response.body.getReader(), chunks = []; let len = 0;
+        for (;;) { const {done,value} = await reader.read(); if (done) break;
+          len += value.byteLength; if (len > max) { void reader.cancel().catch(()=>{}); return ''; } chunks.push(value); }
+        if (!len) return '';
+        return await new Promise(resolve=>{ const fr=new FileReader(); fr.onload=()=>resolve(savedCover(fr.result)); fr.onerror=()=>resolve(''); fr.readAsDataURL(new Blob(chunks,{type})); });
+      } catch { return ''; }
+    }
     async function dbSaveOfflineTrack(track, blob, preparedBuffer) {
       // Keep the v3 ArrayBuffer format and preserve older records.
       const buf = preparedBuffer ?? await blob.arrayBuffer();
       const mime = blob.type || 'application/octet-stream';
       if (!buf.byteLength || !db?.objectStoreNames.contains('audio')) return false;
+      const coverData = await captureCover(track);
       return new Promise((resolve) => {
         let tx;
         const fail = () => {
@@ -1607,10 +1639,10 @@ SOFTWARE.
         };
         try {
           tx = db.transaction(['downloads', 'audio'], 'readwrite');
-          tx.oncomplete = () => resolve(true);
+          tx.oncomplete = () => { if (coverData) offlineCovers.set(track.id,coverData); resolve(true); };
           tx.onerror = fail;
           tx.onabort = fail;
-          const meta = { ...track }; delete meta.blob;
+          const meta = { ...track, coverData }; delete meta.blob;
           tx.objectStore('audio').put({ id: track.id, buf, mime });
           tx.objectStore('downloads').put({ ...meta, size: buf.byteLength, mime, downloadedAt: Date.now() });
         } catch (e) {
@@ -1628,8 +1660,10 @@ SOFTWARE.
           const tx = db.transaction('downloads', 'readonly');
           const req = tx.objectStore('downloads').getAll();
           req.onsuccess = () => {
+            const records = req.result || [];
+            for (const row of records) { const image = savedCover(row.coverData); if (image) offlineCovers.set(row.id,image); }
             const seen = new Set();
-            resolve((req.result || []).filter(d => { const k = cleanVideoId(d.id); if (seen.has(k)) return false; seen.add(k); return true; }));
+            resolve(records.filter(d => { const k = cleanVideoId(d.id); if (seen.has(k)) return false; seen.add(k); return true; }));
           };
           req.onerror = () => { dbg('DEPO', 'indirilenler OKUNAMADI: ' + (req.error && (req.error.name + ' ' + req.error.message))); resolve([]); };
         } catch(e) {
@@ -1844,7 +1878,8 @@ SOFTWARE.
         artist: "Ömer Faruk Bostan",
         duration: "7:09",
         durationSec: 429,
-        cover: "icons/cover1.jpg",
+        cover: "https://i.ytimg.com/vi/310yTVKpd_A/mqdefault.jpg",
+        fallbackCover: "icons/cover1.jpg",
         src: "https://yt-comp1.chocolatemoo53.com/companion/latest_version?id=310yTVKpd_A&itag=140&local=true",
         glow: "rgba(239, 68, 68, 0.45)"
       },
@@ -1854,7 +1889,8 @@ SOFTWARE.
         artist: "Simge · Türkçe Pop Trend",
         duration: "3:56",
         durationSec: 236,
-        cover: "icons/cover2.jpg",
+        cover: "https://i.ytimg.com/vi/VREnTCTeS4k/mqdefault.jpg",
+        fallbackCover: "icons/cover2.jpg",
         src: "https://yt-comp1.chocolatemoo53.com/companion/latest_version?id=VREnTCTeS4k&itag=140&local=true",
         glow: "rgba(139, 92, 246, 0.45)"
       },
@@ -1864,7 +1900,8 @@ SOFTWARE.
         artist: "Sezen Aksu · Akustik Dizi",
         duration: "2:03",
         durationSec: 123,
-        cover: "icons/cover3.jpg",
+        cover: "https://i.ytimg.com/vi/ez6VNqyT8VE/mqdefault.jpg",
+        fallbackCover: "icons/cover3.jpg",
         src: "https://yt-comp1.chocolatemoo53.com/companion/latest_version?id=ez6VNqyT8VE&itag=140&local=true",
         glow: "rgba(16, 185, 129, 0.45)"
       },
@@ -1874,7 +1911,8 @@ SOFTWARE.
         artist: "Tarkan · Pop Klasikleri",
         duration: "4:46",
         durationSec: 286,
-        cover: "icons/cover4.jpg",
+        cover: "https://i.ytimg.com/vi/_GOZDXq7I-I/mqdefault.jpg",
+        fallbackCover: "icons/cover4.jpg",
         src: "https://yt-comp1.chocolatemoo53.com/companion/latest_version?id=_GOZDXq7I-I&itag=140&local=true",
         glow: "rgba(59, 130, 246, 0.45)"
       },
@@ -1884,7 +1922,8 @@ SOFTWARE.
         artist: "Shakira · Global Trend",
         duration: "3:39",
         durationSec: 219,
-        cover: "icons/cover5.jpg",
+        cover: "https://i.ytimg.com/vi/DUT5rEU6pqM/mqdefault.jpg",
+        fallbackCover: "icons/cover5.jpg",
         src: "https://yt-comp1.chocolatemoo53.com/companion/latest_version?id=DUT5rEU6pqM&itag=140&local=true",
         glow: "rgba(236, 72, 153, 0.45)"
       }
@@ -1950,7 +1989,7 @@ SOFTWARE.
       const fallback = new URL('icons/apple-touch-icon.png', location.href).href;
       let art = fallback;
       try {
-        const candidate = new URL(track.cover, location.href);
+        const candidate = new URL(trackCover(track), location.href);
         if (['https:', 'http:'].includes(candidate.protocol) || /^data:image\//i.test(candidate.href)) art = candidate.href;
       } catch {}
       const artwork = [{ src: art }];
@@ -1992,6 +2031,10 @@ SOFTWARE.
 
     function setPlaybackStatus(playing) {
       isTrackPlaying = playing;
+      document.documentElement.dataset.playing = String(playing);
+      const playbackLabel = playing ? 'Duraklat' : 'Oynat';
+      document.getElementById('miniBtnPlay').setAttribute('aria-label', playbackLabel);
+      document.getElementById('mainToggle').setAttribute('aria-label', playbackLabel);
       if (systemMedia) {
         try { systemMedia.playbackState = playing ? 'playing' : audio.currentSrc ? 'paused' : 'none'; } catch {}
       }
@@ -2131,11 +2174,11 @@ SOFTWARE.
       miniPlayer.style.display = 'flex';
       miniTitle.textContent = track.title;
       miniArtist.textContent = track.artist;
-      if (track.cover) miniThumb.src = track.cover;
+      assignCover(miniThumb, track);
 
       playerTitle.textContent = track.title;
       playerArtist.textContent = track.artist;
-      if (track.cover) playerArtwork.src = track.cover;
+      assignCover(playerArtwork, track);
       labelTotalTime.textContent = track.duration || "0:00";
 
       if (track.glow) {
@@ -2402,7 +2445,11 @@ SOFTWARE.
       const distance = performance.now() - t < 230 ? 52 : 84;
       if (dy > 8) ignorePlayerHandleClickBefore = performance.now() + 400;
       if (!cancelled && dy >= distance) closeFullPlayer();
-      else fullPlayer.style.removeProperty('transform');
+      else {
+        const from = fullPlayer.style.transform;
+        fullPlayer.style.removeProperty('transform');
+        if (from && playerMotionOn()) fullPlayer.animate([{transform:from},{transform:'none'}], {duration:190,easing:'cubic-bezier(.2,.8,.25,1)'});
+      }
     }
     playerHandle.addEventListener('pointerup', event => endPlayerDrag(event, false));
     playerHandle.addEventListener('pointercancel', event => endPlayerDrag(event, true));
@@ -2473,7 +2520,7 @@ SOFTWARE.
       item.setAttribute('tabindex', '0');
       item.style.cursor = 'pointer';
       item.innerHTML = `
-        <img src="${escHtml(track.cover)}" class="track-cover-img" alt="cover">
+        <img class="track-cover-img" alt="" loading="lazy">
         <div class="track-text-box">
           <div class="track-primary-title">${escHtml(track.title)}</div>
           <div class="track-secondary-info">
@@ -2498,6 +2545,7 @@ SOFTWARE.
         </div>
       `;
 
+      assignCover(item.querySelector('img'),track);
       let lastTap = 0;
       const selectTrack = (e) => {
         if (e && e.target && e.target.closest('.btn-track-action')) return;
@@ -2581,10 +2629,7 @@ SOFTWARE.
       return !e.completed && Number.isFinite(e.position) && Number.isFinite(e.duration) && e.position >= 3 &&
         e.duration - e.position >= Math.max(1.5,Math.min(10,e.duration * .05));
     }
-    function setHistoryCover(img, raw) {
-      img.onerror = () => { img.onerror = null; img.src = COVER_FALLBACK; };
-      img.src = safeHistoryUrl(raw, true) || COVER_FALLBACK;
-    }
+    function setHistoryCover(img, track) { assignCover(img, {...track, cover: safeHistoryUrl(track.cover, true) || COVER_FALLBACK}); }
     function playFromHistory(row, resume = false) {
       if (navigator.onLine === false && !downloadedTrackIds.has(row.track.id)) {
         notify('Bu parça indirilmemiş. Dinlemek için internet bağlantısı gerekiyor.');
@@ -2606,7 +2651,8 @@ SOFTWARE.
       resume.hidden = !entry;
       if (entry) {
         const img = document.getElementById('homeResumeCover');
-        if (img.dataset.cover !== entry.track.cover) { img.dataset.cover = entry.track.cover; setHistoryCover(img,entry.track.cover); }
+        const coverKey = entry.track.id + Boolean(storedCover(entry.track));
+        if (img.dataset.cover !== coverKey) { img.dataset.cover = coverKey; setHistoryCover(img,entry.track); }
         document.getElementById('homeResumeTitle').textContent = entry.track.title;
         document.getElementById('homeResumeTime').textContent = timeFormat(entry.position) + ' / ' + timeFormat(entry.duration);
         const progress = document.getElementById('homeResumeProgress');
@@ -2614,7 +2660,7 @@ SOFTWARE.
         progress.value = entry.position;
         resume.onclick = () => playFromHistory(entry, true);
       } else resume.onclick = null;
-      const stamp = JSON.stringify(listening.map(x=>x.track.id));
+      const stamp = JSON.stringify(listening.map(x=>[x.track.id,Boolean(storedCover(x.track))]));
       if (stamp === renderedRecent) return;
       renderedRecent = stamp;
       grid.replaceChildren();
@@ -2625,7 +2671,7 @@ SOFTWARE.
         const cover = document.createElement('img');
         cover.alt = '';
         cover.loading = 'lazy';
-        setHistoryCover(cover,row.track.cover);
+        setHistoryCover(cover,row.track);
         const title = document.createElement('strong');
         title.textContent = row.track.title;
         const artist = document.createElement('small');

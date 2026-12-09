@@ -9,7 +9,114 @@
     ['red', 'Kırmızı', '#C62828'], ['pink', 'Pembe', '#B51B68'],
     ['rose', 'Gül kurusu', '#92576A'], ['gray', 'Sade gri', '#59616F']
   ];
+  const flowPalettes = [
+  [
+    "pearl",
+    "Porselen · Kobalt",
+    [
+      "#FAFBFE",
+      "#FFFFFF",
+      "#E7EFFE",
+      "#182332",
+      "#44536D",
+      "#DCE5F3",
+      "#1852B8"
+    ]
+  ],
+  [
+    "linen",
+    "Keten · Tarçın",
+    [
+      "#FBF8F1",
+      "#FFFDF8",
+      "#F3E6D2",
+      "#33251C",
+      "#654C39",
+      "#E9DCC8",
+      "#8F492B"
+    ]
+  ],
+  [
+    "salt",
+    "Deniz Tuzu · Petrol",
+    [
+      "#F5FBFB",
+      "#FCFFFF",
+      "#DDF1EF",
+      "#143239",
+      "#3B5E63",
+      "#D3EAE6",
+      "#11636B"
+    ]
+  ],
+  [
+    "sage",
+    "Adaçayı · Orman",
+    [
+      "#F8FAF5",
+      "#FBFFF9",
+      "#E6EFDD",
+      "#213927",
+      "#465D48",
+      "#DAE6D4",
+      "#286240"
+    ]
+  ],
+  [
+    "lemon",
+    "Limon Kabuğu · Zeytin",
+    [
+      "#FEFCF0",
+      "#FFFDF5",
+      "#F7ECC0",
+      "#343219",
+      "#5C542D",
+      "#EDE5C5",
+      "#66601C"
+    ]
+  ],
+  [
+    "peach",
+    "Şeftali · Kiremit",
+    [
+      "#FFF9F6",
+      "#FFFCFA",
+      "#FBE5D9",
+      "#392720",
+      "#6E4B3F",
+      "#F1DDD2",
+      "#993E27"
+    ]
+  ],
+  [
+    "ice",
+    "Buz · İndigo",
+    [
+      "#F8F9FF",
+      "#FEFEFF",
+      "#E7EAFB",
+      "#232743",
+      "#4D5475",
+      "#E0E5F6",
+      "#494DA6"
+    ]
+  ],
+  [
+    "berry",
+    "Kır Çiçeği · Böğürtlen",
+    [
+      "#FEF8FC",
+      "#FFFCFE",
+      "#F3E4F0",
+      "#382538",
+      "#644A62",
+      "#EBDDEA",
+      "#853A75"
+    ]
+  ]
+];
   const layouts = [
+    { id: 'flow', name: 'Akış', note: 'Açık albüm rafları ve ince menü', light: flowPalettes[0][2] },
     { id: 'standard', name: 'Klasik', note: 'Mevcut düzen' },
     { id: 'paper', name: 'Kâğıt', note: 'Editoryal başlıklar', light: ['#faf6ef','#fffdfa','#f0e2d8','#261d19','#6c534b','#dfcdc0','#a63829'], dark: ['#251c19','#332624','#412e2b','#fff2e8','#d6bfb0','#594039','#ffab92'] },
     { id: 'gallery', name: 'Kapak Galerisi', note: 'Büyük kapaklar', light: ['#f3effa','#fffaff','#e8ddf5','#281d42','#65557c','#ddd2eb','#6038aa'], dark: ['#1c152b','#2a203d','#372b4d','#fbf4ff','#d6c3e9','#524166','#ccaaff'] },
@@ -23,7 +130,7 @@
     { id: 'glass', name: 'Bulut Camı', note: 'Yüzen alt menü', light: ['#e9f5fa','#f8fcff','#d8ebf5','#1b2c44','#496680','#bcd4e4','#21578e'], dark: ['#142134','#23344a','#2e465f','#f0f8ff','#bed3ea','#475e7a','#9edaff'] }
   ];
   const layoutColors = ['--bg', '--surface', '--surface-muted', '--text-main', '--text-sub', '--card-border'];
-  const defaults = { mode: 'light', accent: 'orange', custom: null, black: false, layout: 'standard', motion: true };
+  const defaults = { mode: 'light', accent: 'layout', custom: null, black: false, layout: 'flow', flowPalette: 'pearl', motion: true };
   const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   const root = document.documentElement;
   const hexPattern = /^[0-9a-f]{6}$/i;
@@ -39,6 +146,7 @@
       custom: hexPattern.test(hex) ? '#' + hex : null,
       black: saved?.black === true,
       layout: layouts.some(({id}) => id === saved?.layout) ? saved.layout : defaults.layout,
+      flowPalette: flowPalettes.some(([name]) => name === saved?.flowPalette) ? saved.flowPalette : defaults.flowPalette,
       motion: saved?.motion !== false
     };
   }
@@ -72,6 +180,7 @@
 
   function activePalette(dark) {
     const layout = layouts.find(({id}) => id === state.layout);
+    if (layout.id === 'flow' && !dark) return flowPalettes.find(([id]) => id === state.flowPalette)[2];
     return dark ? layout.dark : layout.light;
   }
 
@@ -122,6 +231,8 @@
     const modeButtons = [...dialog.querySelectorAll('[data-appearance-mode]')];
     const palette = id('appearancePresets');
     const layoutGrid = id('appearanceLayouts');
+    const flowGrid = id('flowPaletteGrid');
+    const flowField = id('flowPaletteField');
     const layoutAccent = id('appearanceLayoutAccent');
     const motion = id('appearanceMotion');
     const amoled = id('appearanceBlack');
@@ -147,10 +258,18 @@
       const note = document.createElement('small');
       note.textContent = layout.note;
       button.append(sample, name, note);
-      button.addEventListener('click', () => change(state.layout === 'standard' && state.accent === defaults.accent && !state.custom ? { layout: layout.id, accent: 'layout' } : { layout: layout.id }));
+      button.addEventListener('click', () => change(state.layout === 'standard' && ['layout','orange'].includes(state.accent) && !state.custom ? { layout: layout.id, accent: 'layout' } : { layout: layout.id }));
       layoutGrid.appendChild(button);
     }
 
+    for (const [value, name, colors] of flowPalettes) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'appearance-choice'; button.dataset.flowPalette = value;
+      const swatch = document.createElement('span'); swatch.className = 'appearance-swatch'; swatch.style.backgroundColor = colors[6];
+      swatch.setAttribute('aria-hidden','true'); button.append(swatch, name);
+      button.addEventListener('click', () => change({ layout:'flow', mode:'light', flowPalette:value, accent:'layout', custom:null }));
+      flowGrid.append(button);
+    }
     for (const [value, name, seed] of accents) {
       const button = document.createElement('button');
       const swatch = document.createElement('span');
@@ -171,6 +290,8 @@
       for (const button of layoutGrid.children) button.setAttribute('aria-pressed', String(button.dataset.appearanceLayout === state.layout));
       layoutAccent.setAttribute('aria-pressed', String(!state.custom && state.accent === 'layout'));
       customToggle.textContent = state.custom ? `Özel renk ${state.custom} · Değiştir` : 'Kendi rengini seç';
+      flowField.hidden = state.layout !== 'flow';
+      for (const button of flowGrid.children) button.setAttribute('aria-pressed', String(root.dataset.theme === 'light' && state.flowPalette === button.dataset.flowPalette));
       amoled.checked = state.black;
       motion.checked = state.motion;
     };

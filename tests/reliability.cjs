@@ -68,7 +68,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 11 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===11);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.16/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.17/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -196,6 +196,7 @@ async function run(engine,url){
    const r=await p.locator('#playerDragHandle').boundingBox();const x=r.x+r.width/2,y=r.y+r.height/2;
    await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x,y+30,{steps:4});await p.mouse.up();
    assert.ok(await p.locator('#fullPlayer.open').count());
+   await wait(p,()=>getComputedStyle(document.querySelector('#fullPlayer')).transform === 'none');
    await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x,y+120,{steps:8});await p.mouse.up();
    await wait(p,()=>!document.querySelector('#fullPlayer.open')&&!document.querySelector('.player-cover-flight'));
    assert.equal(await p.locator('#miniExpand').getAttribute('aria-expanded'),'false');
@@ -298,6 +299,40 @@ async function run(engine,url){
    assert.deepEqual(data,{size:20,unique:20,first:'history-test-20',stored:20});
  });
 
+
+ await test(engine,'Akış: sekiz açık palet dört sekme, ayarlar ve oynatıcıda aynı uygulanıyor',async()=>{
+   await p.locator('#appearanceOpen').click();
+   await p.locator('[data-appearance-layout=flow]').click();
+   assert.equal(await p.locator('[data-flow-palette]').count(),8);
+   const values=await p.locator('[data-flow-palette]').evaluateAll(x=>x.map(b=>b.dataset.flowPalette));
+   const seen=new Set();
+   for(const value of values){
+     await p.locator('[data-flow-palette='+value+']').click();
+     const v=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement);return [s.getPropertyValue('--bg').trim(),document.documentElement.dataset.theme,document.documentElement.dataset.layout]});
+     seen.add(v[0]);assert.deepEqual(v.slice(1),['light','flow']);
+   }
+   assert.equal(seen.size,8);
+   await p.locator('[data-flow-palette=pearl]').click();
+   await p.locator('#appearanceClose').click();
+   for(const id of ['tabHome','tabSearch','tabLibrary','tabDownloads']){
+     await tab(p,id); assert.ok(await p.locator('#'+id+'.active').isVisible());
+     assert.ok(await p.locator('[data-tab='+id+'] .flow-nav-icon').isVisible());
+     assert.equal(await p.locator('[data-tab='+id+'] .legacy-nav-icon').isVisible(),false);
+     const fit=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);assert.ok(fit,id);
+   }
+   if(process.env.MUSIC_FLOW_PREVIEW && engine==='Chrome'){await tab(p,'tabHome');await p.screenshot({path:process.env.MUSIC_FLOW_PREVIEW});}
+ });
+ await test(engine,'Yeni indirmede kapak IndexedDB’ye yazılıyor ve çevrimdışı yeniden açılışta görünüyor',async()=>{
+   const id='COVER_LOCAL_Fixture';
+   assert.equal(await p.evaluate(async id=>{const b=await (await fetch('./audio/track1.wav')).blob();return dbSaveOfflineTrack({id,title:'Kapak testi',artist:'QA',cover:'icons/cover2.png'},b);},id),true);
+   const saved=await p.evaluate(async id=>(await dbGetAllDownloads()).find(x=>x.id===id)?.coverData,id);
+   assert.match(saved,/^data:image\/png;base64,/);
+   await p.reload();
+   await tab(p,'tabDownloads');
+   await wait(p,id=>{const img=document.querySelector('[data-track-id='+id+'] img');return img?.complete&&img.naturalWidth>0&&img.src.startsWith('data:image/png');},id);
+   await c.setOffline(true);
+   try{await tab(p,'tabLibrary');await tab(p,'tabDownloads');await wait(p,id=>{const img=document.querySelector('#offlineDownloadsList [data-track-id='+id+'] img');return img?.complete&&img.naturalWidth>0&&img.src.startsWith('data:image/png');},id);}finally{await c.setOffline(false)}
+ });
  } finally{await c.close();await browser.close();}
 }
 const cp=require('node:child_process');
@@ -308,7 +343,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.16: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.17: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -321,13 +356,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v27')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v27');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.16 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v28')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v28');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.17 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.16/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.17/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});
