@@ -18,7 +18,7 @@ const head={'access-control-allow-origin':'*'};
 const result=[];
 async function test(engine,title,fn){const start=performance.now();let error;try{await fn();}catch(e){error=e.message.split('\n')[0];}const r={engine,title,ms:Math.round(performance.now()-start),pass:!error,error};result.push(r);console.log(JSON.stringify(r));}
 async function run(engine,url){
- const browser=await (engine==='Chrome'?pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined}):pw.webkit.launch({headless:true}));
+ const browser=await (engine==='Chrome'?pw.chromium.launch({headless:true,executablePath:process.env.MUSIC_CHROME_PATH||undefined}):pw.webkit.launch({headless:true,executablePath:process.env.MUSIC_WEBKIT_PATH||undefined}));
  const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true,serviceWorkers:'block'});
  const p=await c.newPage();p.setDefaultTimeout(5500);
  const id='QA_T00NE_A1';let searchCalls=0,ytCalls=0,mediaCalls=0;let waitForSlowStart;
@@ -71,7 +71,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.19/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.20/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -415,6 +415,53 @@ async function run(engine,url){
    const cut=await p.evaluate(async()=>{const t=performance.now();setTimeout(()=>dispatchEvent(new Event('offline')),80);const blob=await fetchBlobWithStall('https://example.test/qa-slow',1500,2500);return {ok:!!blob,ms:performance.now()-t};});
    assert.equal(cut.ok,false);assert.ok(cut.ms<500);assert.equal(calls,2);
  });
+ await test(engine,'Normal indirme yedeği çağırmıyor; yavaş dosya ve boş bekleme yedeğe geçiyor',async()=>{
+   const result=await p.evaluate(async()=>{
+     const src=window.fetch, cases=['fast','trickle','no-headers','backup-fails','offline'], out=[];
+     const policy={after:120,interval:60,minRate:96*1024,maxRemaining:220};
+     try{
+       for(const mode of cases){
+         const calls=[],aborted=[];
+         window.fetch=(url,{signal}={})=>{
+           if(!String(url).includes('/companion/latest_version'))return src(url,{signal});
+           const host=new URL(url).hostname.split('.')[0]; calls.push(host);
+           const primary=host==='yt-comp1', length=12000;
+           if(!primary&&mode==='backup-fails')return Promise.resolve(new Response('',{status:503}));
+           const stream=(count,step,chunk)=>new Response(new ReadableStream({start(c){
+             let sent=0,t;
+             signal.addEventListener('abort',()=>{aborted.push(host);clearInterval(t);c.error(new DOMException('aborted','AbortError'));},{once:true});
+             t=setInterval(()=>{c.enqueue(new Uint8Array(chunk));if(++sent===count){clearInterval(t);c.close();}},step);
+           }}),{headers:{'content-type':'audio/mp4','content-length':String(count*chunk)}});
+           if(primary&&(mode==='no-headers'||mode==='offline')) return new Promise((yes,no)=>{
+             signal.addEventListener('abort',()=>{aborted.push(host);no(new DOMException('aborted','AbortError'));},{once:true});
+           });
+           if(!primary&&mode==='offline')return stream(12,45,1000);
+           if(primary&&(mode==='trickle'||mode==='backup-fails'))return Promise.resolve(stream(10,45,1200));
+           return Promise.resolve(stream(1,5,length));
+         };
+         if(mode==='offline')setTimeout(()=>dispatchEvent(new Event('offline')),185);
+         // The real offline event also changes navigator.onLine; emulate both in this fixture.
+         const originalOnline=Object.getOwnPropertyDescriptor(navigator,'onLine');
+         let switched=false;
+         const set=()=>{switched=true;};
+         if(mode==='offline'){window.addEventListener('offline',set,{once:true}); Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>!switched});}
+         try{
+           const b=await fetchTrackAudio({id:'QASLOW_0001'},policy);
+           await Promise.resolve();
+           out.push({mode,calls,aborted,size:b?.size??0});
+         }finally{if(mode==='offline'){if(originalOnline)Object.defineProperty(navigator,'onLine',originalOnline);else delete navigator.onLine;}window.removeEventListener('offline',set);}
+       }
+     }finally{window.fetch=src;}
+     return out;
+   });
+   const [fast,trickle,waiting,fails,offline]=result;
+   assert.deepEqual(fast.calls,['yt-comp1']);assert.equal(fast.size,12000);
+   for(const row of [trickle,waiting]){
+     assert.deepEqual(row.calls,['yt-comp1','yt-comp3']);assert.deepEqual(row.aborted,['yt-comp1']);assert.equal(row.size,12000);
+   }
+   assert.deepEqual(fails.calls,['yt-comp1','yt-comp3']);assert.deepEqual(fails.aborted,[]);assert.equal(fails.size,12000);
+   assert.deepEqual(offline.calls,['yt-comp1','yt-comp3']);assert.deepEqual(offline.aborted.sort(),['yt-comp1','yt-comp3']);assert.equal(offline.size,0);
+ });
  } finally{await c.close();await browser.close();}
 }
 const cp=require('node:child_process');
@@ -425,7 +472,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.19: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.20: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -438,13 +485,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v30')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v30');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.19 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v31')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v31');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.20 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.19/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.20/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

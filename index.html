@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.19">
-  <script src="appearance.js?v=0.7.19"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.20">
+  <script src="appearance.js?v=0.7.20"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1143,7 +1143,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.19 iOS">v0.7.19 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.20 iOS">v0.7.20 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1454,7 +1454,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.19';
+    const APP_VERSION = '0.7.20';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1793,36 +1793,63 @@ SOFTWARE.
       const TRACK_REGISTRY = new Map();
       function registerTrack(t) { if (t && t.id) TRACK_REGISTRY.set(t.id, t); return t; }
 
-      // Akış durursa (stallMs boyunca hiç veri gelmezse) iptal eden indirme; toplam süre sınırı yok
-      async function fetchBlobWithStall(url, stallMs = 12000, budgetMs = 32000) {
+      // Bound a lost/stalled connection, and keep metrics per request (two hosts may overlap).
+      async function fetchBlobWithStall(url, stallMs = 12000, budgetMs = 32000, options = {}) {
         const ctrl = new AbortController();
-        const deadline = setTimeout(()=>ctrl.abort(),budgetMs);
-        const offline = ()=>ctrl.abort();
-        window.addEventListener("offline",offline,{once:true});
-        let timer = setTimeout(() => ctrl.abort(), stallMs);
-        const bump = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), stallMs); };
+        const timings = options.timings || {};
+        timings.bytes = 0;
+        timings.start = performance.now();
+        const abort = reason => {
+          if (ctrl.signal.aborted) return;
+          timings.reason = reason;
+          ctrl.abort();
+        };
+        const deadline = setTimeout(() => abort('toplam süre sınırı'), budgetMs);
+        const offline = () => abort('bağlantı kesildi');
+        const superseded = () => abort('diğer sunucu tamamladı');
+        window.addEventListener('offline', offline, {once:true});
+        options.signal?.addEventListener('abort', superseded, {once:true});
+        if (options.signal?.aborted) superseded();
+        let timer;
+        const bump = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => abort('veri akışı durdu'), stallMs);
+        };
+        const received = size => {
+          if (!size) return;
+          timings.first ??= performance.now();
+          timings.bytes += size;
+        };
+        bump();
         try {
-          const res = await fetch(url, { signal: ctrl.signal });
-          if (!res.ok) { fetchBlobWithStall.lastReason = `HTTP ${res.status}`; return null; }
+          const res = await fetch(url, {signal:ctrl.signal});
+          timings.headers = performance.now();
+          timings.length = Number(res.headers.get('content-length')) || 0;
+          timings.redirected = res.redirected;
+          if (!res.ok) { timings.reason = 'HTTP ' + res.status; return null; }
           const type = res.headers.get('content-type') || 'audio/mp4';
-          if (type.includes('text/html')) { fetchBlobWithStall.lastReason = 'HTML sayfa döndü (captcha/engel)'; return null; }
-          if (!res.body || !res.body.getReader) { const b = await res.blob(); return b; }
+          if (type.includes('text/html')) { timings.reason = 'ses yerine HTML döndü'; return null; }
+          if (!res.body || !res.body.getReader) { const b = await res.blob(); received(b.size); return b; }
           const reader = res.body.getReader();
           const chunks = [];
           bump();
           while (true) {
-            const { done, value } = await reader.read();
+            const {done, value} = await reader.read();
             if (done) break;
+            received(value.byteLength);
             chunks.push(value);
-            bump();
+            if (value.byteLength) bump();
           }
-          return new Blob(chunks, { type: type.split(';')[0] });
-        } catch (e) {
-          fetchBlobWithStall.lastReason = e && e.name === 'AbortError' ? `akış ${stallMs/1000}s durdu (iptal)` : `ağ hatası: ${e && (e.name + ' ' + e.message)}`;
-          console.warn('Download fetch error:', url, e);
+          return new Blob(chunks, {type:type.split(';')[0]});
+        } catch (error) {
+          timings.reason ||= 'ağ hatası: ' + (error?.name || 'bilinmiyor');
           return null;
         } finally {
-          clearTimeout(timer);clearTimeout(deadline);window.removeEventListener('offline',offline);
+          timings.end = performance.now();
+          clearTimeout(timer);
+          clearTimeout(deadline);
+          window.removeEventListener('offline', offline);
+          options.signal?.removeEventListener('abort', superseded);
         }
       }
 
@@ -2855,26 +2882,67 @@ SOFTWARE.
     }
 
     // --- DOWNLOAD ---
-    async function fetchTrackAudio(track) {
-      const cleanId = cleanVideoId(track.id);
-      if (!isRealYtId(cleanId)) return null;
-      // Her sunucu sırayla; tümü başarısızsa 2 sn bekleyip bir tur daha (geçici hatalar için)
-      const reasons = [], deadline=performance.now()+110000;
-      for (let round = 0; round < 2 && !isOffline() && performance.now()<deadline; round++) {
-        if (round) { dbg('İNDİR', `${cleanId}: tüm sunucular başarısız, 2 sn sonra yeniden deneniyor`); await new Promise(r => setTimeout(r, 2000)); }
-        for (const i of COMPANION_ORDER) {
-          const left = deadline-performance.now();
-          if(isOffline() || left<250) break;
-          fetchBlobWithStall.lastReason = '';
-          const b = await fetchBlobWithStall(buildStreamUrl(cleanId, COMPANION_INSTANCES[i]),Math.min(15000,left),Math.min(75000,left));
-          const host = COMPANION_INSTANCES[i].replace('https://','');
-          const why = b ? (b.size > 10000 ? '' : `çok küçük (${b.size} B)`) : (fetchBlobWithStall.lastReason || 'bilinmiyor');
-          dbg('İNDİR', `${host} → ${b && !why ? (b.size/1048576).toFixed(2) + ' MB ' + b.type : 'başarısız: ' + why}`);
-          if (b && !why) return b;
-          reasons.push(host.split('.')[0] + ': ' + why);
+    const DOWNLOAD_HEDGE = {after:8000, interval:4000, minRate:96*1024, maxRemaining:25000};
+    async function fetchTrackAudio(track, policy = DOWNLOAD_HEDGE) {
+      const id = cleanVideoId(track.id);
+      if (!isRealYtId(id)) return null;
+      const limit = performance.now() + 110000;
+      const start = i => {
+        const left = limit - performance.now();
+        if (isOffline() || left < 250) return null;
+        const ctrl = new AbortController();
+        const timings = {};
+        const host = new URL(COMPANION_INSTANCES[i]).hostname;
+        const outcome = fetchBlobWithStall(buildStreamUrl(id, COMPANION_INSTANCES[i]),
+          Math.min(15000,left), Math.min(75000,left), {signal:ctrl.signal,timings}).then(blob => {
+          const ok = blob && blob.size > 10000;
+          const ms = n => n == null ? '-' : Math.round(n) + 'ms';
+          const since = t => t == null ? null : t - timings.start;
+          dbg('İNDİR', id + ' ' + host + ' yanıt=' + ms(since(timings.headers)) +
+            ' ilk=' + ms(since(timings.first)) + ' aktarım=' + ms(timings.first == null ? null : timings.end-timings.first) +
+            ' toplam=' + ms(since(timings.end)) + ' bayt=' + timings.bytes +
+            (ok ? ' tamam' : ' ' + (timings.reason || 'eksik dosya')));
+          return ok ? blob : null;
+        });
+        return {ctrl,timings,outcome};
+      };
+
+      for (let round=0; round<2 && !isOffline() && performance.now()<limit; round++) {
+        if (round) await new Promise(resolve => setTimeout(resolve,2000));
+        const pending = [...COMPANION_ORDER];
+        while (pending.length) {
+          const primary = start(pending.shift());
+          if (!primary) break;
+          let timer, snapshot = {at:primary.timings.start, bytes:0};
+          const slow = new Promise(resolve => {
+            const check = () => {
+              const {bytes,length} = primary.timings, now = performance.now();
+              const elapsed = now - snapshot.at;
+              const rate = (bytes-snapshot.bytes)*1000/Math.max(1,elapsed);
+              snapshot = {at:now,bytes};
+              const remaining = Math.max(0,length-bytes);
+              if (!bytes || (!length && rate < policy.minRate) ||
+                  (remaining && remaining*1000/Math.max(rate,1) > policy.maxRemaining)) resolve({slow:true});
+              else timer = setTimeout(check,policy.interval);
+            };
+            if (pending.length) timer = setTimeout(check,policy.after);
+          });
+          const first = await Promise.race([primary.outcome.then(blob => ({blob})),slow]);
+          clearTimeout(timer);
+          if (!first.slow) { if (first.blob) return first.blob; continue; }
+
+          const backup = start(pending.shift());
+          if (!backup) return await primary.outcome;
+          dbg('İNDİR', id + ' aktarım yavaş; ilk istek korunarak yedek sunucu deneniyor');
+          const candidates = [primary,backup];
+          const result = await Promise.race(candidates.map((candidate,index) =>
+            candidate.outcome.then(blob => ({blob,index}))));
+          const other = candidates[1-result.index];
+          if (result.blob) { other.ctrl.abort(); return result.blob; }
+          const available = await other.outcome;
+          if (available) return available;
         }
       }
-      fetchTrackAudio.lastReasons = reasons.join(' | ');
       return null;
     }
 
@@ -2924,7 +2992,7 @@ SOFTWARE.
           } else {
             if (isOffline()) return 'çevrimdışı';
             if (!opts.quiet) notify(`"${track.title}" indirilemedi, sonra tekrar dene`);
-            dbg('İNDİR', `BAŞARISIZ: ${track.id} "${(track.title||'').slice(0,30)}" — nedenler: ${fetchTrackAudio.lastReasons || 'bilinmiyor'}`);
+            dbg('İNDİR', `BAŞARISIZ: ${track.id} "${(track.title||'').slice(0,30)}" — nedenler: ${'istek ayrıntıları üstte'}`);
             return 'hata';
           }
         } catch(e) {
