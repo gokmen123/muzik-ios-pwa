@@ -71,7 +71,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.18/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.19/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -408,6 +408,13 @@ async function run(engine,url){
      assert.deepEqual([ytCalls,mediaCalls],before);
    }finally{await c.setOffline(false);}
  });
+ await test(engine,'İndirme zaman sınırı ve bağlantı kesilince bekleyen istek iptali',async()=>{
+   let calls=0;await p.route('https://example.test/qa-slow',async route=>{calls++;await new Promise(r=>setTimeout(r,550));return route.fulfill({contentType:'audio/wav',body:a.buffer}).catch(()=>{});});
+   const bounded=await p.evaluate(async()=>{const t=performance.now();const blob=await fetchBlobWithStall('https://example.test/qa-slow',1500,120);return {ok:!!blob,ms:performance.now()-t};});
+   assert.equal(bounded.ok,false);assert.ok(bounded.ms<500);
+   const cut=await p.evaluate(async()=>{const t=performance.now();setTimeout(()=>dispatchEvent(new Event('offline')),80);const blob=await fetchBlobWithStall('https://example.test/qa-slow',1500,2500);return {ok:!!blob,ms:performance.now()-t};});
+   assert.equal(cut.ok,false);assert.ok(cut.ms<500);assert.equal(calls,2);
+ });
  } finally{await c.close();await browser.close();}
 }
 const cp=require('node:child_process');
@@ -418,7 +425,7 @@ async function upgrade(url){
  const p=await c.newPage();p.setDefaultTimeout(6500);
  await c.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.fulfill({status:404,headers:head,body:''}));
  try{
-  await test('Chrome','v0.7.13 → v0.7.18: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v0.7.13 → v0.7.19: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.13/);
@@ -431,13 +438,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v29')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v29');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.18 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v30')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v30');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.19 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.18/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.19/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

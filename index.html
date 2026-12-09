@@ -964,8 +964,8 @@
       transform: translateY(0);
     }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.18">
-  <script src="appearance.js?v=0.7.18"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.19">
+  <script src="appearance.js?v=0.7.19"></script>
 </head>
 <body>
   <div class="ambient-glow" id="ambientGlow"></div>
@@ -1143,7 +1143,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.18 iOS">v0.7.18 iOS</button></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.19 iOS">v0.7.19 iOS</button></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1454,7 +1454,7 @@ SOFTWARE.
 
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.18';
+    const APP_VERSION = '0.7.19';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -1794,8 +1794,11 @@ SOFTWARE.
       function registerTrack(t) { if (t && t.id) TRACK_REGISTRY.set(t.id, t); return t; }
 
       // Akış durursa (stallMs boyunca hiç veri gelmezse) iptal eden indirme; toplam süre sınırı yok
-      async function fetchBlobWithStall(url, stallMs = 15000) {
+      async function fetchBlobWithStall(url, stallMs = 12000, budgetMs = 32000) {
         const ctrl = new AbortController();
+        const deadline = setTimeout(()=>ctrl.abort(),budgetMs);
+        const offline = ()=>ctrl.abort();
+        window.addEventListener("offline",offline,{once:true});
         let timer = setTimeout(() => ctrl.abort(), stallMs);
         const bump = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), stallMs); };
         try {
@@ -1819,7 +1822,7 @@ SOFTWARE.
           console.warn('Download fetch error:', url, e);
           return null;
         } finally {
-          clearTimeout(timer);
+          clearTimeout(timer);clearTimeout(deadline);window.removeEventListener('offline',offline);
         }
       }
 
@@ -2856,13 +2859,14 @@ SOFTWARE.
       const cleanId = cleanVideoId(track.id);
       if (!isRealYtId(cleanId)) return null;
       // Her sunucu sırayla; tümü başarısızsa 2 sn bekleyip bir tur daha (geçici hatalar için)
-      const reasons = [];
-      for (let round = 0; round < 2; round++) {
+      const reasons = [], deadline=performance.now()+110000;
+      for (let round = 0; round < 2 && !isOffline() && performance.now()<deadline; round++) {
         if (round) { dbg('İNDİR', `${cleanId}: tüm sunucular başarısız, 2 sn sonra yeniden deneniyor`); await new Promise(r => setTimeout(r, 2000)); }
         for (const i of COMPANION_ORDER) {
-          if(isOffline()) break;
+          const left = deadline-performance.now();
+          if(isOffline() || left<250) break;
           fetchBlobWithStall.lastReason = '';
-          const b = await fetchBlobWithStall(buildStreamUrl(cleanId, COMPANION_INSTANCES[i]));
+          const b = await fetchBlobWithStall(buildStreamUrl(cleanId, COMPANION_INSTANCES[i]),Math.min(15000,left),Math.min(75000,left));
           const host = COMPANION_INSTANCES[i].replace('https://','');
           const why = b ? (b.size > 10000 ? '' : `çok küçük (${b.size} B)`) : (fetchBlobWithStall.lastReason || 'bilinmiyor');
           dbg('İNDİR', `${host} → ${b && !why ? (b.size/1048576).toFixed(2) + ' MB ' + b.type : 'başarısız: ' + why}`);
@@ -2918,6 +2922,7 @@ SOFTWARE.
             renderDownloadsView();
             return 'ok';
           } else {
+            if (isOffline()) return 'çevrimdışı';
             if (!opts.quiet) notify(`"${track.title}" indirilemedi, sonra tekrar dene`);
             dbg('İNDİR', `BAŞARISIZ: ${track.id} "${(track.title||'').slice(0,30)}" — nedenler: ${fetchTrackAudio.lastReasons || 'bilinmiyor'}`);
             return 'hata';
