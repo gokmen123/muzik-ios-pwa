@@ -38,6 +38,18 @@ async function run(engine,url){
  });
  try{
  await p.addInitScript(()=>{
+   window.qaMediaActions = {};
+   const realMedia = navigator.mediaSession;
+   if (!realMedia) {
+     Object.defineProperty(navigator, 'mediaSession', {value:{metadata:null, playbackState:'none', setPositionState(){}, setActionHandler(){}}, configurable:true});
+     if(typeof MediaMetadata!=='function')window.MediaMetadata = class { constructor(x){Object.assign(this,x);} };
+   }
+   const media = navigator.mediaSession;
+   const nativeSet = media.setActionHandler.bind(media);
+   media.setActionHandler = (name, callback) => {
+     window.qaMediaActions[name] = callback;
+     try { nativeSet(name, callback); } catch {}
+   };
    window.qaExport=null;
    const native=document.createElement.bind(document);
    document.createElement=(tag,...args)=>{
@@ -127,6 +139,24 @@ async function run(engine,url){
    await p.locator('#libraryTracksList [data-dl]').click();
    await wait(p,()=>document.querySelector('#offlineDownloadsList')?.innerText.includes('QA Parça'));
    assert.equal(await p.evaluate(async id=>(await dbGetTrack(id)).blob.size,id),a.buffer.length);
+ });
+ await test(engine,'Kilit ekranı veri ve kontrolleri: başlık, sanatçı, kapak, önceki/sonraki, sarma',async()=>{
+   const x=await p.evaluate(()=>{
+     updateLockScreenNowPlaying({title:'Kilit test',artist:'QA',cover:'icons/cover2.png'});
+     const m=navigator.mediaSession.metadata;
+     return {title:m?.title,artist:m?.artist,art:m?.artwork?.map(a=>a.src),actions:Object.keys(qaMediaActions)};
+   });
+   assert.equal(x.title,'Kilit test');assert.equal(x.artist,'QA');assert.ok(x.art[0].endsWith('/icons/cover2.png'));assert.ok(x.art[1].endsWith('/icons/apple-touch-icon.png'));
+   assert.deepEqual(x.actions.sort(),['nexttrack','pause','play','previoustrack','seekto']);
+ });
+ if(engine==='Chrome')await test(engine,'Sistem komutları canlı ses öğesinde duraklat, devam, sar ve parça değiştiriyor',async()=>{
+   await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
+   await wait(p,()=>{const a=document.querySelector('#coreAudio');return !a.paused&&a.currentTime>.1&&navigator.mediaSession.metadata?.title==='Ton A';});
+   await p.evaluate(()=>qaMediaActions.pause());await wait(p,()=>document.querySelector('#coreAudio').paused&&navigator.mediaSession.playbackState==='paused');
+   await p.evaluate(()=>qaMediaActions.seekto({seekTime:4}));await wait(p,()=>Math.abs(document.querySelector('#coreAudio').currentTime-4)<.5);
+   await p.evaluate(()=>qaMediaActions.play());await wait(p,()=>document.querySelector('#coreAudio').currentTime>4.1&&navigator.mediaSession.playbackState==='playing');
+   await p.evaluate(()=>qaMediaActions.nexttrack());await wait(p,()=>navigator.mediaSession.metadata?.title==='Ton B'&&!document.querySelector('#coreAudio').paused);
+   await p.evaluate(()=>qaMediaActions.previoustrack());await wait(p,()=>navigator.mediaSession.metadata?.title==='Ton A'&&!document.querySelector('#coreAudio').paused);
  });
  if(engine==='Chrome')await test(engine,'Chrome: kaydedilen ses oynuyor ve yeniden açınca kayıt korunuyor',async()=>{
     await tab(p,'tabDownloads');

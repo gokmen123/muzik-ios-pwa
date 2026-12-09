@@ -1926,61 +1926,60 @@ SOFTWARE.
       return `${m}:${sec < 10 ? '0' : ''}${sec}`;
     }
 
-    // --- KİLİT EKRANI & MEDIASESSION (APPLE MUSIC HIG) ---
+    // --- System Now Playing (iOS draws its own Lock Screen) ---
+    const systemMedia = navigator.mediaSession;
+    let systemTrack = null;
+    let shownSystemTrack = null;
+
     function updateLockScreenNowPlaying(track) {
-      if (!('mediaSession' in navigator)) return;
+      if (!systemMedia || !track || track === shownSystemTrack || typeof MediaMetadata !== 'function') return;
+      const fallback = new URL('icons/apple-touch-icon.png', location.href).href;
+      let art = fallback;
+      try {
+        const candidate = new URL(track.cover, location.href);
+        if (['https:', 'http:'].includes(candidate.protocol) || /^data:image\//i.test(candidate.href)) art = candidate.href;
+      } catch {}
+      const artwork = [{ src: art }];
+      if (art !== fallback) artwork.push({ src: fallback, type: 'image/png' });
+      try {
+        systemMedia.metadata = new MediaMetadata({
+          title: track.title || 'Müzik', artist: track.artist || '',
+          album: track.album || 'Müzik', artwork
+        });
+        shownSystemTrack = track;
+      } catch (error) { dbg('MEDIA', 'Kilit ekranı bilgisi iletilemedi: ' + error.name); }
+    }
 
-      const fullArtUrl = new URL(track.cover, window.location.href).href;
-      const artType = /\.png(\?|$)/i.test(fullArtUrl) ? 'image/png' : (fullArtUrl.startsWith('data:') ? (fullArtUrl.slice(5).split(';')[0] || 'image/jpeg') : 'image/jpeg');
+    async function resumeCoreAudio() {
+      if (!audio.src) return;
+      try { await audio.play(); }
+      catch (error) {
+        setPlaybackStatus(!audio.paused && !audio.ended);
+        dbg('MEDIA', 'Oynatma başlatılamadı: ' + error.name);
+      }
+    }
 
-      // iOS Safari önbellek için resmi belleğe al
-      const img = new Image();
-      img.src = fullArtUrl;
-
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: track.title,
-        artist: track.artist,
-        album: "Müzik · YouTube Music",
-        artwork: [
-          { src: fullArtUrl, sizes: '512x512', type: artType },
-          { src: fullArtUrl, sizes: '192x192', type: artType }
-        ]
-      });
-
-      navigator.mediaSession.playbackState = isTrackPlaying ? 'playing' : 'paused';
-
-      // SADECE müzik butonları: [|<<] ve [>>|] çıksın diye seekforward/seekbackward tanımlanmaz
-      navigator.mediaSession.setActionHandler('play', () => {
-        audio.play();
-        setPlaybackStatus(true);
-      });
-
-      navigator.mediaSession.setActionHandler('pause', () => {
-        audio.pause();
-        setPlaybackStatus(false);
-      });
-
-      navigator.mediaSession.setActionHandler('previoustrack', () => {
-        if (audio.currentTime > 3) audio.currentTime = 0;
-        else prevTrack();
-      });
-
-      navigator.mediaSession.setActionHandler('nexttrack', () => {
-        nextTrack();
-      });
-
-      navigator.mediaSession.setActionHandler('seekto', (d) => {
-        if (d.seekTime !== undefined) {
-          audio.currentTime = d.seekTime;
-          syncPosition();
+    function installSystemControls() {
+      if (!systemMedia) return;
+      const controls = {
+        play: () => resumeCoreAudio(),
+        pause: () => audio.pause(),
+        previoustrack: () => prevTrack(),
+        nexttrack: () => nextTrack(),
+        seekto: ({seekTime} = {}) => {
+          if (Number.isFinite(seekTime)) _performSmoothSeek(Math.max(0, seekTime));
         }
-      });
+      };
+      for (const [action, handler] of Object.entries(controls)) {
+        try { systemMedia.setActionHandler(action, handler); }
+        catch (error) { dbg('MEDIA', action + ' desteklenmiyor: ' + error.name); }
+      }
     }
 
     function setPlaybackStatus(playing) {
       isTrackPlaying = playing;
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+      if (systemMedia) {
+        try { systemMedia.playbackState = playing ? 'playing' : audio.currentSrc ? 'paused' : 'none'; } catch {}
       }
       miniPlayIcon.style.display = playing ? 'none' : 'block';
       miniPauseIcon.style.display = playing ? 'block' : 'none';
@@ -1999,15 +1998,15 @@ SOFTWARE.
     }
 
     function syncPosition() {
-      if ('mediaSession' in navigator && 'setPositionState' in navigator.mediaSession) {
-        if (audio.duration && isFinite(audio.duration)) {
-          navigator.mediaSession.setPositionState({
-            duration: audio.duration,
-            playbackRate: audio.playbackRate || 1.0,
-            position: Math.min(audio.currentTime, audio.duration)
-          });
-        }
-      }
+      if (!systemMedia?.setPositionState) return;
+      const duration = audio.duration;
+      if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(audio.currentTime)) return;
+      try {
+        systemMedia.setPositionState({
+          duration, playbackRate: Math.max(0.01, audio.playbackRate || 1),
+          position: Math.max(0, Math.min(audio.currentTime, duration))
+        });
+      } catch {}
     }
 
     // --- PLAYBACK ENGINE ---
@@ -2079,6 +2078,7 @@ SOFTWARE.
 
     function _doPlay(audioEl, url, track, seq, resumeAt = 0) {
       audioEl.pause();
+      if (audioEl === audio) systemTrack = track;
       if (audioEl === audio) dbg('SES', `kaynak: ${url.startsWith('blob:') ? 'cihaz (kayıtlı dosya)' : (url.match(/yt-comp\d/) || [url.slice(0,50)])[0]} "${(track && track.title || '').slice(0,40)}"`);
       audioEl.src = url;
       audioEl.load();
@@ -2091,8 +2091,7 @@ SOFTWARE.
         if (resumeAt > 1) { try { audioEl.currentTime = resumeAt; } catch(e) {} }
         const p = audioEl.play();
         if (p) p.then(() => {
-          setPlaybackStatus(true);
-          updateLockScreenNowPlaying(track);
+          if (seq !== _playSeq || audioEl.paused) return;
           renderPlayerUpNext();
           preloadNext();
         }).catch(err => {
@@ -2153,13 +2152,8 @@ SOFTWARE.
         playTrackAt(0);
         return;
       }
-      if (audio.paused) {
-        audio.play();
-        setPlaybackStatus(true);
-      } else {
-        audio.pause();
-        setPlaybackStatus(false);
-      }
+      if (audio.paused) resumeCoreAudio();
+      else audio.pause();
       if (navigator.vibrate) navigator.vibrate(10);
     }
 
@@ -2198,7 +2192,14 @@ SOFTWARE.
     const _srcHost = (el) => { try { const u = new URL(el.currentSrc || el.src); return u.protocol === 'blob:' ? 'cihaz (kayıtlı)' : u.host; } catch(e) { return '?'; } };
     ['loadstart','canplay','playing','stalled','waiting','ended'].forEach(ev => audio.addEventListener(ev, () => dbg('SES', `${ev} ${_srcHost(audio)} t=${audio.currentTime.toFixed(1)}`)));
     audio.addEventListener('error', () => { const e = audio.error; dbg('SES', `error kod=${e ? e.code : '?'} (${e ? (['','iptal','ağ','çözme','desteklenmiyor'][e.code] || '') : ''}) ${e && e.message ? e.message : ''} ${_srcHost(audio)}`); });
-    audio.addEventListener('playing', () => setPlaybackStatus(true));
+    installSystemControls();
+    audio.addEventListener('playing', () => {
+      updateLockScreenNowPlaying(systemTrack);
+      setPlaybackStatus(true);
+      syncPosition();
+    });
+    audio.addEventListener('ratechange', syncPosition);
+    audio.addEventListener('loadedmetadata', syncPosition);
     audio.addEventListener('pause', () => setPlaybackStatus(false));
     audio.addEventListener('ended', () => nextTrack());
 
