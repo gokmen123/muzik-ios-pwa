@@ -1,9 +1,9 @@
-const RELEASE = '0.7.29';
-const CACHE_NAME = 'muzik-pwa-v40';
+const RELEASE = '0.7.30';
+const CACHE_NAME = 'muzik-pwa-v41';
 const SHELL = './index.html';
 const CORE_ASSETS = [
-  './appearance.css?v=0.7.29',
-  './appearance.js?v=0.7.29',
+  './appearance.css?v=0.7.30',
+  './appearance.js?v=0.7.30',
   './manifest.json'
 ];
 const ARTWORK = [

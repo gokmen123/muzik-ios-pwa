@@ -1118,8 +1118,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.29">
-  <script src="appearance.js?v=0.7.29"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.30">
+  <script src="appearance.js?v=0.7.30"></script>
 </head>
 <body>
   <p id="legacyIosNote" role="status">Bu iOS sürümü uygulamanın bazı özelliklerini desteklemiyor. Bu cihaz için varsa iOS güncellemesini yükle.</p>
@@ -1320,7 +1320,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.29 iOS">v0.7.29 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.30 iOS">v0.7.30 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1668,7 +1668,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.29';
+    const APP_VERSION = '0.7.30';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2443,14 +2443,17 @@ SOFTWARE.
         pause: () => { ++_seekGeneration; ++_resumeGeneration; audio.pause(); },
         previoustrack: () => prevTrack(),
         nexttrack: () => nextTrack(),
-        seekbackward: ({seekOffset}={}) => _performSmoothSeek(Math.max(0,audio.currentTime-(Number.isFinite(seekOffset)?seekOffset:10))),
-        seekforward: ({seekOffset}={}) => _performSmoothSeek(audio.currentTime+(Number.isFinite(seekOffset)?seekOffset:10)),
         seekto: ({seekTime} = {}) => {
           if (Number.isFinite(seekTime)) _performSmoothSeek(Math.max(0, seekTime));
         }
       };
       for (const [action, handler] of Object.entries(controls)) {
         try { systemMedia.setActionHandler(action, handler); }
+        catch (error) { dbg('MEDIA', action + ' desteklenmiyor: ' + error.name); }
+      }
+      // seekbackward/seekforward stay cleared: with them iOS shows -10s/+10s instead of previous/next track.
+      for (const action of ['seekbackward','seekforward']) {
+        try { systemMedia.setActionHandler(action, null); }
         catch (error) { dbg('MEDIA', action + ' desteklenmiyor: ' + error.name); }
       }
     }
