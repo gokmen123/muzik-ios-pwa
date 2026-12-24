@@ -72,7 +72,7 @@ async function run(engine,url){
    Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
  });
  await p.goto(url,{waitUntil:'domcontentloaded'});
- await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.30/);});
+ await test(engine,'Görünüm ve 12 tasarım yüklendi',async()=>{await wait(p,()=>document.querySelectorAll('[data-appearance-layout]').length===12);assert.match(await p.locator('.ver-badge').innerText(),/0\.7\.31/);});
  await test(engine,'Geç cevap veren eski arama yeni sonucu ezmiyor',async()=>{
    await tab(p,'tabSearch');const waiting=new Promise(resolve=>{waitForSlowStart=resolve;});
    await submit(p,'ilk');await Promise.race([waiting,new Promise((_,j)=>setTimeout(()=>j(Error('İlk istek başlamadı')),5000))]);
@@ -649,7 +649,7 @@ async function run(engine,url){
     await pg.locator('#miniBtnPlay').click();
     await pg.waitForFunction(()=>document.getElementById('onlinePlayerFallback').open,null,{timeout:28000});
     const dialog=pg.locator('#onlinePlayerFallback');
-    assert.deepEqual(await pg.evaluate(()=>window.qaHosts.map(host=>new URL(host).hostname.split('.')[0])),['yt-comp1','yt-comp1','yt-comp3','yt-comp2']);
+    assert.deepEqual(await pg.evaluate(()=>window.qaHosts.map(host=>new URL(host).hostname.split('.')[0])),['yt-comp1','yt-comp1','yt-comp3','yt-comp2','yt-comp5','yt-comp4','yt-comp6','yt']);
     assert.equal(await dialog.locator('h2').textContent(),'Sezen Aksu - Ne Ağlarsın');
     const frameUrl=new URL(await dialog.locator('iframe').getAttribute('src'));
     assert.equal(frameUrl.origin+frameUrl.pathname,'https://www.youtube-nocookie.com/embed/2hp7wHaWi9M');
@@ -670,7 +670,7 @@ async function run(engine,url){
     assert.match(await dialog.locator('p').textContent(),/başka sitelerde oynatılamıyor/);
     assert.equal(await dialog.locator('iframe').count(),0);
     assert.ok(await dialog.locator('#officialPlayerLink').isVisible());
-    if(engine==='Chrome')assert.deepEqual([...new Set(attempted)],['yt-comp1','yt-comp3','yt-comp2']);
+    if(engine==='Chrome')assert.deepEqual([...new Set(attempted)],['yt-comp1','yt-comp3','yt-comp2','yt-comp5','yt-comp4','yt-comp6']);
     await pg.locator('#closeOnlinePlayer').click();assert.equal(await dialog.locator('iframe').count(),0);
     await pg.evaluate(()=>playTrackAt(0,[{id:'local-without-video-id',artist:'osmandipcin',title:'Sezen Aksu - Ne Ağlarsın'}]));
     assert.match(await dialog.locator('#officialPlayerLink').getAttribute('href'),/search_query=osmandipcin%20Sezen%20Aksu%20-%20Ne%20A%C4%9Flars%C4%B1n$/);
@@ -930,7 +930,7 @@ async function upgrade(url){
  const legacyVersion=process.env.MUSIC_LEGACY_VERSION||'0.7.13';
  const legacyCache=process.env.MUSIC_LEGACY_CACHE||'muzik-pwa-v24';
  try{
-  await test('Chrome','v'+legacyVersion+' → v0.7.30: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
+  await test('Chrome','v'+legacyVersion+' → v0.7.31: çevrimdışı paket, kayıt ve favori korunuyor',async()=>{
    const ref=process.env.MUSIC_LEGACY_REF||'5d371223176f82493b65a171ab86b72c575510b6';
    legacyFiles=Object.fromEntries(['index.html','sw.js'].map(f=>[f,cp.execFileSync('git',['show',ref+':'+f],{cwd:root})]));
    await p.goto(url,{waitUntil:'domcontentloaded'});assert.ok((await p.locator('.ver-badge').innerText()).includes(legacyVersion));
@@ -943,13 +943,13 @@ async function upgrade(url){
    await p.evaluate(async()=>{window.qaOldController=navigator.serviceWorker.controller;const reg=await navigator.serviceWorker.ready;await reg.update();});
    let ready=false;
    for(let i=0;i<50&&!ready;i++){
-     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v41')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v41');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.30 iOS'));});
+     ready=await p.evaluate(async()=>{const keys=await caches.keys();if(!keys.includes('muzik-pwa-v42')||navigator.serviceWorker.controller===window.qaOldController||navigator.serviceWorker.controller?.state!=='activated')return false;const c=await caches.open('muzik-pwa-v42');return Boolean((await (await c.match('./index.html'))?.text())?.includes('v0.7.31 iOS'));});
      if(!ready)await p.waitForTimeout(150);
    }
    assert.ok(ready,'Yeni sürümün çevrimdışı paketi devreye girmedi');
    await c.setOffline(true);await p.reload({waitUntil:'domcontentloaded'});
    const current=await p.locator('.ver-badge').innerText();
-   assert.match(current,/0\.7\.30/,'Çevrimdışı açılan sürüm: '+current);
+   assert.match(current,/0\.7\.31/,'Çevrimdışı açılan sürüm: '+current);
    await tab(p,'tabLibrary');await wait(p,()=>document.querySelector('#favCount')?.textContent.trim()==='1 parça');
    await tab(p,'tabDownloads');await p.locator('#offlineDownloadsList .track-item').filter({hasText:'Ton A'}).click();
    await wait(p,()=>{const x=document.querySelector('#coreAudio');return !x.paused&&x.currentTime>.1&&x.src.startsWith('blob:');});

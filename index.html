@@ -1118,8 +1118,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.30">
-  <script src="appearance.js?v=0.7.30"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.31">
+  <script src="appearance.js?v=0.7.31"></script>
 </head>
 <body>
   <p id="legacyIosNote" role="status">Bu iOS sürümü uygulamanın bazı özelliklerini desteklemiyor. Bu cihaz için varsa iOS güncellemesini yükle.</p>
@@ -1320,7 +1320,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.30 iOS">v0.7.30 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.31 iOS">v0.7.31 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1668,7 +1668,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.30';
+    const APP_VERSION = '0.7.31';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2145,8 +2145,14 @@ SOFTWARE.
     const COMPANION_INSTANCES = [
         "https://yt-comp1.chocolatemoo53.com",
         "https://yt-comp2.chocolatemoo53.com",
-        "https://yt-comp3.chocolatemoo53.com"
+        "https://yt-comp3.chocolatemoo53.com",
+        // Same operator's other companions; yt.chocolatemoo53.com/latest_version redirects into this pool (incl. comp4-6).
+        "https://yt-comp4.chocolatemoo53.com",
+        "https://yt-comp5.chocolatemoo53.com",
+        "https://yt-comp6.chocolatemoo53.com"
       ];
+    // Last resort for playback: the load balancer picks whichever companion is healthy right now.
+    const STREAM_BALANCER = "https://yt.chocolatemoo53.com";
 
       function cleanVideoId(videoId) {
         return String(videoId).replace(/^(yt-|ankara-|turkce-pop-|akustik-)/, '');
@@ -2237,13 +2243,47 @@ SOFTWARE.
       }
 
       function buildStreamUrl(videoId, host = COMPANION_INSTANCES[0]) {
-        if (!COMPANION_INSTANCES.includes(host)) host = COMPANION_INSTANCES[0];
+        if (!COMPANION_INSTANCES.includes(host) && host !== STREAM_BALANCER) host = COMPANION_INSTANCES[0];
         const cleanId = String(videoId).replace(/^(yt-|ankara-|turkce-pop-|akustik-)/, '');
-        return `${host}/companion/latest_version?id=${cleanId}&itag=140&local=true`;
+        const path = host === STREAM_BALANCER ? '' : '/companion';
+        return `${host}${path}/latest_version?id=${cleanId}&itag=140&local=true`;
       }
 
       // Sırayla denenecek ses sunucuları: comp1 → comp3 → comp2
       const COMPANION_ORDER = [0, 2, 1];
+      // Playback tries the three known companions first, then the other companions, then the load balancer.
+      const STREAM_SOURCES = [...COMPANION_ORDER, 4, 3, 5, STREAM_BALANCER];
+      const streamSourceHost = source => typeof source === 'number' ? COMPANION_INSTANCES[source] : source;
+      // The source that last started playback quickly goes first for the rest of this session.
+      let _goodStreamSource = null;
+      function streamOrder() {
+        const preferred = _goodStreamSource;
+        return preferred == null ? STREAM_SOURCES.slice() : [preferred, ...STREAM_SOURCES.filter(s => s !== preferred)];
+      }
+      function rememberStreamSource(host, ok) {
+        try {
+          const source = STREAM_SOURCES.find(s => new URL(streamSourceHost(s)).hostname === host);
+          if (source === undefined) return;
+          if (ok) _goodStreamSource = source;
+          else if (_goodStreamSource === source) _goodStreamSource = null;
+        } catch {}
+      }
+      // Ask a backup source for the first bytes only; resolves true when it really serves audio.
+      async function probeStreamSource(url, signal, timeoutMs = 3500) {
+        const ctrl = new AbortController();
+        const stop = () => ctrl.abort();
+        const timer = setTimeout(stop, timeoutMs);
+        signal.addEventListener('abort', stop, { once: true });
+        if (signal.aborted) stop();
+        try {
+          const res = await fetch(url, { signal: ctrl.signal, headers: { Range: 'bytes=0-1023' } });
+          const type = res.headers.get('content-type') || '';
+          const ok = res.ok && /^(audio|video|application\/octet-stream)/i.test(type);
+          ctrl.abort(); // only the response matters, not the body
+          return ok;
+        } catch { return false; }
+        finally { clearTimeout(timer); signal.removeEventListener('abort', stop); }
+      }
       // 302'yi bir kez çöz, son adresi (videoplayback) kullan: Safari her sarmada (Range isteği)
       // companion'a gidip yeniden YouTube çözümlemesi yaptırmasın. Son adres ~6 saat geçerli (expire).
       const _finalUrlCache = new Map();
@@ -2405,6 +2445,8 @@ SOFTWARE.
           album: track.album || 'Müzik', artwork
         });
         shownSystemTrack = track;
+        // New metadata makes iOS rebuild the Now Playing controls; re-apply previous/next track.
+        installSystemControls();
       } catch (error) { dbg('MEDIA', 'Kilit ekranı bilgisi iletilemedi: ' + error.name); }
     }
 
@@ -2437,7 +2479,12 @@ SOFTWARE.
     }
 
     function installSystemControls() {
-      if (!systemMedia) return;
+      if (!systemMedia || typeof systemMedia.setActionHandler !== 'function') return;
+      // seekbackward/seekforward stay cleared: with them iOS shows -10s/+10s instead of previous/next track.
+      for (const action of ['seekbackward','seekforward']) {
+        try { systemMedia.setActionHandler(action, null); }
+        catch (error) { dbg('MEDIA', action + ' desteklenmiyor: ' + error.name); }
+      }
       const controls = {
         play: () => resumeCoreAudio(),
         pause: () => { ++_seekGeneration; ++_resumeGeneration; audio.pause(); },
@@ -2451,11 +2498,6 @@ SOFTWARE.
         try { systemMedia.setActionHandler(action, handler); }
         catch (error) { dbg('MEDIA', action + ' desteklenmiyor: ' + error.name); }
       }
-      // seekbackward/seekforward stay cleared: with them iOS shows -10s/+10s instead of previous/next track.
-      for (const action of ['seekbackward','seekforward']) {
-        try { systemMedia.setActionHandler(action, null); }
-        catch (error) { dbg('MEDIA', action + ' desteklenmiyor: ' + error.name); }
-      }
     }
 
     function setPlaybackStatus(playing) {
@@ -2465,7 +2507,13 @@ SOFTWARE.
       document.getElementById('miniBtnPlay').setAttribute('aria-label', playbackLabel);
       document.getElementById('mainToggle').setAttribute('aria-label', playbackLabel);
       if (systemMedia) {
-        try { systemMedia.playbackState = playing ? 'playing' : audio.currentSrc ? 'paused' : 'none'; } catch {}
+        const state = playing ? 'playing' : audio.currentSrc ? 'paused' : 'none';
+        try {
+          const changed = systemMedia.playbackState !== state;
+          systemMedia.playbackState = state;
+          // WebKit may already report the new state here, so re-apply on every play/pause transition.
+          if (changed || state !== 'none') installSystemControls();
+        } catch {}
       }
       miniPlayIcon.style.display = playing ? 'none' : 'block';
       miniPauseIcon.style.display = playing ? 'block' : 'none';
@@ -2695,9 +2743,15 @@ SOFTWARE.
       else start(null); // Set the stream and call play in the same tap, before any await.
     }
 
-    function playStream(track,seq,resumeAt,attempt=0) {
+    // If the first source shows no sign of life this long, backups are checked in parallel.
+    const STREAM_HEDGE_AFTER = 2500;
+    let _streamPlan = null;
+    function playStream(track,seq,resumeAt,attempt=0,plan=null) {
       if (seq!==_playSeq) return;
-      if (isOffline()||attempt>=COMPANION_ORDER.length) {
+      if (!plan) plan = _streamPlan = { order: streamOrder(), startedAt: performance.now(), hedge: null, probed: false };
+      const cancelHedge = () => { if (plan.hedge) { plan.hedge.abort(); plan.hedge = null; } };
+      if (isOffline()||attempt>=plan.order.length) {
+        cancelHedge();
         _retrySelected=true;
         audio.pause();
         audio.removeAttribute('src');
@@ -2707,18 +2761,65 @@ SOFTWARE.
         return;
       }
       const key=youtubeDownloadId(track.id)||youtubeDownloadId(track.sourceUrl);
-      const raw=buildStreamUrl(key,COMPANION_INSTANCES[COMPANION_ORDER[attempt]]);
+      const source=plan.order[attempt];
+      const host=new URL(streamSourceHost(source)).hostname;
+      const raw=buildStreamUrl(key,streamSourceHost(source));
       const cached=_finalUrlCache.get(raw);
       const url=cached&&cached.exp-Date.now()>10*60*1000?cached.url:raw;
+      const startedAt=performance.now();
+      let watching=true;
+      const started=()=>{
+        if(!watching)return;
+        watching=false;
+        cancelHedge();
+        audio.removeEventListener('playing',onStarted);
+        const ms=Math.round(performance.now()-startedAt);
+        if(ms<4000)rememberStreamSource(host,true);
+        dbg('SES', key+' '+(attempt+1)+'. kaynak '+host+' '+ms+'ms içinde başladı');
+      };
+      const onStarted=()=>{ if(seq===_playSeq&&!audio.paused)started(); };
+      audio.addEventListener('playing',onStarted);
       _doPlay(url,track,seq,resumeAt,position=>{
+        watching=false;
+        audio.removeEventListener('playing',onStarted);
+        cancelHedge();
+        rememberStreamSource(host,false);
         if (url!==raw) {
           _finalUrlCache.delete(raw);
-          playStream(track,seq,position,attempt);
+          playStream(track,seq,position,attempt,plan);
           return;
         }
         dbg('YEDEK', key+' diğer ses sunucusuna geçiliyor ('+(attempt+1)+')');
-        playStream(track,seq,position,attempt+1);
+        playStream(track,seq,position,attempt+1,plan);
       },true);
+
+      // Hedged fallback: a slow first source is not abandoned blindly; backups are probed with a
+      // tiny ranged request and playback moves only to a backup that already answered with audio.
+      if (attempt===0 && !plan.probed && plan.order.length>1) {
+        plan.probed = true;
+        const ctrl = plan.hedge = new AbortController();
+        const alive = () => seq===_playSeq && _streamPlan===plan && !ctrl.signal.aborted;
+        const progressing = () => audio.readyState>=1 || (()=>{ try { return audio.buffered.length>0; } catch { return false; } })();
+        setTimeout(async () => {
+          if (!alive() || !watching || progressing() || isOffline()) return;
+          const backups = plan.order.slice(1);
+          dbg('YEDEK', key+' '+host+' '+STREAM_HEDGE_AFTER+'ms içinde veri vermedi; '+backups.length+' yedek kaynak paralel deneniyor');
+          const winner = await Promise.any(backups.map(async candidate => {
+            const ok = await probeStreamSource(buildStreamUrl(key,streamSourceHost(candidate)), ctrl.signal);
+            if (!ok) throw new Error('yedek yanıt vermedi');
+            return candidate;
+          })).catch(() => null);
+          if (winner == null || !alive() || !watching || progressing() || isOffline()) return;
+          // Put the answering backup next; sources skipped meanwhile stay available after it.
+          plan.order = [plan.order[0], winner, ...plan.order.slice(1).filter(s => s !== winner)];
+          const index = 1;
+          dbg('YEDEK', key+' '+new URL(streamSourceHost(winner)).hostname+' yanıt verdi, ona geçiliyor');
+          rememberStreamSource(host,false);
+          watching=false;
+          audio.removeEventListener('playing',onStarted);
+          playStream(track,seq,resumeAt,index,plan);
+        }, Math.max(0, STREAM_HEDGE_AFTER - (performance.now()-plan.startedAt)));
+      }
     }
 
     function _doPlay(url,track,seq,resumeAt=0,onUnavailable=null,watchStreamStart=false) {
@@ -2928,6 +3029,8 @@ SOFTWARE.
     installSystemControls();
     audio.addEventListener('playing', () => {
       updateLockScreenNowPlaying(systemTrack);
+      // iOS picks the lock-screen buttons when playback starts; re-apply them so previous/next track replace -10s/+10s.
+      installSystemControls();
       rememberListeningTrack(systemTrack);
       setPlaybackStatus(true);
       syncPosition();

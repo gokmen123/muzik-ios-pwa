@@ -102,7 +102,7 @@ async function verify(engine,origin){
         assert.ok(!await isFallback(p));
       }else if(mode==='fail'){
         await p.waitForFunction(()=>document.getElementById('onlinePlayerFallback').open);
-        assert.deepEqual((await gets(p)).map(x=>x.host),['yt-comp1','yt-comp3','yt-comp2']);
+        assert.deepEqual((await gets(p)).map(x=>x.host),['yt-comp1','yt-comp3','yt-comp2','yt-comp5','yt-comp4','yt-comp6','yt']);
         assert.ok(performance.now()-time<3000);
       }else if(mode==='blocked'){
         await p.waitForFunction(()=>window.qaTapRequired&&qaSourceRequests.length===2);
