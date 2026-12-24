@@ -1,9 +1,9 @@
-const RELEASE = '0.7.30';
-const CACHE_NAME = 'muzik-pwa-v41';
+const RELEASE = '0.7.31';
+const CACHE_NAME = 'muzik-pwa-v42';
 const SHELL = './index.html';
 const CORE_ASSETS = [
-  './appearance.css?v=0.7.30',
-  './appearance.js?v=0.7.30',
+  './appearance.css?v=0.7.31',
+  './appearance.js?v=0.7.31',
   './manifest.json'
 ];
 const ARTWORK = [
@@ -119,10 +119,20 @@ self.addEventListener('fetch', (event) => {
       let timer;
       try {
         const response = await Promise.race([
-          fetch(request, { signal: controller.signal }),
+          // Revalidate with the server so GitHub Pages' 10-minute HTTP cache cannot hand back the previous release.
+          fetch(request, { signal: controller.signal, cache: 'no-cache' }),
           new Promise(resolve => { timer = setTimeout(() => { resolve(null); controller.abort(); }, 1400); })
         ]);
-        if (response?.ok) return response;
+        if (response?.ok) {
+          // Keep the offline copy on the newest release this worker knows, even before a new worker installs.
+          const fresh = response.clone();
+          event.waitUntil((async () => {
+            try {
+              if ((await fresh.clone().text()).includes('v' + RELEASE + ' iOS')) await (await caches.open(CACHE_NAME)).put(SHELL, fresh);
+            } catch {}
+          })());
+          return response;
+        }
       } catch {} finally { clearTimeout(timer); }
       const offline = await (await caches.open(CACHE_NAME)).match(SHELL);
       return offline || new Response('\u00c7evrimd\u0131\u015f\u0131. Uygulamay\u0131 ilk kez internet ba\u011flant\u0131s\u0131yla a\u00e7.', {

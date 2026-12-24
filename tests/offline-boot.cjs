@@ -90,7 +90,7 @@ async function run(engine,origin) {
     const pending=Date.now();
     const fallback=await cold.goto(origin+scope+'?airplane=1',{waitUntil:'domcontentloaded',timeout:5500});
     assert.equal(fallback.status(),200);
-    assert.match(await cold.locator('.ver-badge').textContent(),/0\.7\.30/);
+    assert.match(await cold.locator('.ver-badge').textContent(),/0\.7\.31/);
     const stalledMs=Date.now()-pending;
     const direct=await cold.goto(origin+scope+'index.html',{waitUntil:'domcontentloaded'});
     assert.equal(direct.status(),200);
