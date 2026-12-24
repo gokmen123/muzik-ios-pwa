@@ -1118,8 +1118,8 @@
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open],
     :root[data-motion="off"] :is(.track-sheet,#removeDownloadDialog)[open]::backdrop { animation:none; }
   </style>
-  <link rel="stylesheet" href="appearance.css?v=0.7.31">
-  <script src="appearance.js?v=0.7.31"></script>
+  <link rel="stylesheet" href="appearance.css?v=0.7.32">
+  <script src="appearance.js?v=0.7.32"></script>
 </head>
 <body>
   <p id="legacyIosNote" role="status">Bu iOS sürümü uygulamanın bazı özelliklerini desteklemiyor. Bu cihaz için varsa iOS güncellemesini yükle.</p>
@@ -1320,7 +1320,7 @@
     </div>
   </div>
 
-  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.31 iOS">v0.7.31 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
+  <footer class="app-footer"><button type="button" class="ver-badge" onclick="openDebugPanel()" aria-label="Hata ayıklama, v0.7.32 iOS">v0.7.32 iOS</button><small id="offlineStartStatus" role="status" hidden></small></footer>
 
   <!-- FIXED MINI-PLAYER (DYNAMIC ISLAND DOCK) -->
   <div class="mini-player-bar" id="miniPlayer" style="display: none;" onclick="openFullPlayer(event)">
@@ -1668,7 +1668,7 @@ SOFTWARE.
   </dialog>
   <script>
     // --- HATA AYIKLAMA KAYDI (son 500 satır, localStorage'da saklanır) ---
-    const APP_VERSION = '0.7.31';
+    const APP_VERSION = '0.7.32';
     const DBG_KEY = 'muzikDebugLog';
     const DBG_MAX = 500;
     let DBG_LINES = [];
@@ -2989,6 +2989,12 @@ SOFTWARE.
 
     function stepTrack(direction, automatic=false){
       const size=activePlaylist.length;if(!size)return;
+      // Keep stepping relative to the track that is actually playing.
+      if(systemTrack&&activePlaylist[activeTrackIndex]!==systemTrack){
+        let playing=activePlaylist.indexOf(systemTrack);
+        if(playing<0&&systemTrack.id!=null)playing=activePlaylist.findIndex(t=>t.id===systemTrack.id);
+        if(playing>=0)activeTrackIndex=playing;
+      }
       if(!isOffline()){playTrackAt((activeTrackIndex+direction+size)%size);return;}
       for(let offset=1;offset<size;offset++){const idx=(activeTrackIndex+direction*offset+size)%size;if(isOnDevice(activePlaylist[idx])){playTrackAt(idx);return;}}
       if(!automatic)notify("Sırada cihazda kayıtlı başka parça yok.");
@@ -3512,7 +3518,9 @@ SOFTWARE.
         const now = Date.now();
         if (now - lastTap < 300) return;
         lastTap = now;
-        const idx = list.findIndex(t => t.id === track.id);
+        // Match the tapped row itself: duplicated or legacy entries without an id must not jump to another row.
+        let idx = Array.isArray(list) ? list.indexOf(track) : -1;
+        if (idx === -1 && Array.isArray(list)) idx = list.findIndex(t => t.id != null && t.id === track.id);
         playTrackAt(idx !== -1 ? idx : 0, list);
       };
 
@@ -3814,9 +3822,10 @@ SOFTWARE.
       const prior=listViewState.get(scope);
       const ordered=sortedList(rows,selector.value,dateField);
       listViewState.set(scope,{listEl,rows,key,dateField,makeRow,ordered});
-      const currentId=activePlaylist[activeTrackIndex]?.id;
+      const currentTrack=activePlaylist[activeTrackIndex], currentId=currentTrack?.id;
       if(prior?.key===key&&activePlaylist===prior.ordered){
-        const index=ordered.findIndex(t=>t.id===currentId);
+        let index=ordered.indexOf(currentTrack);
+        if(index<0&&currentId!=null)index=ordered.findIndex(t=>t.id===currentId);
         if(index>=0){activePlaylist=ordered;activeTrackIndex=index;void renderPlayerUpNext();}
       }
       listEl.replaceChildren(...ordered.map(t=>makeRow(t,ordered)));
